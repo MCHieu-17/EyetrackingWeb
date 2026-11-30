@@ -11,6 +11,7 @@ export function ReaderTopbar({
   preview,
   chatOpen,
   chatAllowed,
+  chatHidden = false,
   chatReason,
   chatButtonRef,
   onToggleChat,
@@ -21,6 +22,7 @@ export function ReaderTopbar({
   preview: boolean;
   chatOpen: boolean;
   chatAllowed: boolean;
+  chatHidden?: boolean;
   chatReason?: string | null;
   chatButtonRef?: RefObject<HTMLButtonElement | null>;
   onToggleChat: () => void;
@@ -51,30 +53,32 @@ export function ReaderTopbar({
       )}
 
       <div className="ml-auto flex items-center gap-2">
-        <Button
-          ref={chatButtonRef}
-          data-aoi="chat-open-button"
-          variant="outline"
-          size="sm"
-          onClick={onToggleChat}
-          title={
-            chatReason ??
-            (chatAllowed ? "Trợ lý học tập" : "Trợ lý đang khóa")
-          }
-          aria-expanded={chatOpen}
-          aria-controls="assistant-panel"
-          aria-label={chatOpen ? "Đóng trợ lý học tập" : "Mở trợ lý học tập"}
-          className={cn(
-            "gap-1.5",
-            preview ? "inline-flex" : "hidden xl:inline-flex",
-            chatOpen && "border-[#cfe0cb] bg-[#e8efe6] text-[#36533a]",
-          )}
-        >
-          <Icon name="ri-sparkling-2-line" className="size-4" />
-          <span className="hidden sm:inline">
-            {!chatAllowed ? "Trợ lý đang khóa" : "Trợ lý"}
-          </span>
-        </Button>
+        {!chatHidden && (
+          <Button
+            ref={chatButtonRef}
+            data-aoi="chat-open-button"
+            variant="outline"
+            size="sm"
+            onClick={onToggleChat}
+            title={
+              chatReason ??
+              (chatAllowed ? "Trợ lý học tập" : "Trợ lý đang khóa")
+            }
+            aria-expanded={chatOpen}
+            aria-controls="assistant-panel"
+            aria-label={chatOpen ? "Đóng trợ lý học tập" : "Mở trợ lý học tập"}
+            className={cn(
+              "gap-1.5",
+              preview ? "inline-flex" : "hidden xl:inline-flex",
+              chatOpen && "border-[#cfe0cb] bg-[#e8efe6] text-[#36533a]",
+            )}
+          >
+            <Icon name="ri-sparkling-2-line" className="size-4" />
+            <span className="hidden sm:inline">
+              {!chatAllowed ? "Trợ lý đang khóa" : "Trợ lý"}
+            </span>
+          </Button>
+        )}
 
         {!preview && gazeStatus === "active" ? (
           <div className="hidden items-center gap-1.5 rounded-full border border-border bg-white px-3 py-1.5 text-[11px] text-foreground sm:flex">

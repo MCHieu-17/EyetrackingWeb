@@ -63,6 +63,20 @@ test("teacher tạo khóa, thêm chương/bài và thấy checklist xuất bản
   await cameraToggle.click();
   await expect(page.getByText("Đã tắt khung camera.")).toBeVisible();
 
+  const chatbotToggle = page.getByRole("switch", {
+    name: "Cho phép dùng trợ lý học tập cho cả khóa học",
+  });
+  await expect(chatbotToggle).toBeVisible();
+  await expect(chatbotToggle).toBeChecked();
+  await chatbotToggle.click();
+  await expect(
+    page.getByText("Đã tắt trợ lý học tập, sinh viên không thấy nút Trợ lý."),
+  ).toBeVisible();
+  await chatbotToggle.click();
+  await expect(
+    page.getByText("Đã bật trợ lý học tập cho khóa học."),
+  ).toBeVisible();
+
   await page.getByRole("link", { name: "Học viên" }).click();
   await page.getByRole("button", { name: /Thêm học viên/ }).first().click();
   await expect(

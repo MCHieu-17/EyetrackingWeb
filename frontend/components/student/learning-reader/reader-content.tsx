@@ -96,6 +96,7 @@ export function ReaderContent({ courseId }: { courseId: string }) {
   const {
     chatOpen,
     chatAllowed,
+    chatHidden,
     chatAccess,
     assistantButtonRef,
     toggleChat,
@@ -105,6 +106,7 @@ export function ReaderContent({ courseId }: { courseId: string }) {
     activeLessonId,
     assistantMode,
     assistantAssignmentId,
+    courseChatbotEnabled: course?.showChatbot !== false,
   });
 
   const gazeBufferRef = useRef<GazeSample[]>([]);
@@ -785,6 +787,7 @@ export function ReaderContent({ courseId }: { courseId: string }) {
       currentContent={currentContent}
       chatOpen={chatOpen}
       chatAllowed={chatAllowed}
+      chatHidden={chatHidden}
       chatReason={
         chatAccess.data?.reason ??
         (chatAccess.isError ? "Không kiểm tra được quyền dùng chatbot" : null)

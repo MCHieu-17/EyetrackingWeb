@@ -42,7 +42,7 @@ def _events(text: str) -> list[tuple[str, dict]]:
     return events
 
 
-async def _chat_fixture(client, *, allow_chatbot=True):
+async def _chat_fixture(client, *, allow_chatbot=True, show_chatbot=True):
     teacher = await create_user(role="teacher", email="t-chat@example.com")
     student = await create_user(email="s-chat@example.com")
     ids = await create_course(
@@ -50,6 +50,7 @@ async def _chat_fixture(client, *, allow_chatbot=True):
         student_id=student["id"],
         status="published",
         require_calibration=False,
+        show_chatbot=show_chatbot,
     )
     lesson_id = await create_lesson(module_id=ids["module_id"])
     quiz_id = None
@@ -127,6 +128,7 @@ async def test_chat_access_blocked_by_quiz(client):
     assert access.status_code == 200
     body = access.json()
     assert body["allowed"] is False
+    assert body["code"] == "quiz_locked"
     assert body["blockedUntil"]
 
     response = await client.post(
@@ -134,6 +136,45 @@ async def test_chat_access_blocked_by_quiz(client):
         json={"message": "Gợi ý", "assignmentId": quiz_id},
     )
     assert response.status_code == 403
+
+
+@respx.mock
+async def test_chat_access_blocked_by_course_flag(client):
+    teacher, student, ids, _lesson_id, _ = await _chat_fixture(
+        client, show_chatbot=False
+    )
+    access = await client.get(f"/api/courses/{ids['course_id']}/chat/access")
+    assert access.status_code == 200
+    body = access.json()
+    assert body["allowed"] is False
+    assert body["code"] == "course_disabled"
+    assert body["blockedUntil"] is None
+    assert "tắt trợ lý" in body["reason"]
+
+    stream = await client.post(
+        f"/api/courses/{ids['course_id']}/chat/stream",
+        json={"message": "Hỏi"},
+    )
+    assert stream.status_code == 403
+    assert "tắt trợ lý" in stream.json()["detail"]
+
+    sessions = await client.get(f"/api/courses/{ids['course_id']}/chat/sessions")
+    assert sessions.status_code == 403
+
+    # Bật lại ở tab Thông tin: sinh viên dùng được ngay, không cần chờ cache.
+    await login(client, teacher["email"])
+    toggled = await client.patch(
+        f"/teacher/courses/{ids['course_id']}/chatbot",
+        json={"showChatbot": True},
+    )
+    assert toggled.status_code == 200
+    assert toggled.json() == {"ok": True, "showChatbot": True}
+
+    await login(client, student["email"])
+    recheck = await client.get(f"/api/courses/{ids['course_id']}/chat/access")
+    assert recheck.status_code == 200
+    assert recheck.json()["allowed"] is True
+    assert recheck.json()["code"] is None
 
 
 @respx.mock

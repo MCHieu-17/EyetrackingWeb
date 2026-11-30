@@ -33,6 +33,8 @@ export interface ReaderViewProps {
   currentContent: Slide | undefined;
   chatOpen: boolean;
   chatAllowed: boolean;
+  /** Cờ cấp khóa tắt trợ lý: ẩn hẳn nút và panel chat khỏi reader. */
+  chatHidden: boolean;
   chatReason: string | null;
   chatButtonRef: RefObject<HTMLButtonElement | null>;
   onToggleChat: () => void;
@@ -73,6 +75,7 @@ export function ReaderView({
   currentContent,
   chatOpen,
   chatAllowed,
+  chatHidden,
   chatReason,
   chatButtonRef,
   onToggleChat,
@@ -114,6 +117,7 @@ export function ReaderView({
         activeIsQuiz={activeIsQuiz}
         chatOpen={chatOpen}
         chatAllowed={chatAllowed}
+        chatHidden={chatHidden}
         chatButtonRef={chatButtonRef}
         chatReason={chatReason}
         onToggleChat={onToggleChat}
@@ -140,12 +144,14 @@ export function ReaderView({
         }
         quizContent={quizContent}
         chatPanel={
-          <LazyStudyAssistantChat
-            courseId={courseId}
-            open={chatOpen}
-            onClose={onCloseChat}
-            onCitationNavigate={onCitationNavigate}
-          />
+          chatHidden ? null : (
+            <LazyStudyAssistantChat
+              courseId={courseId}
+              open={chatOpen}
+              onClose={onCloseChat}
+              onCitationNavigate={onCitationNavigate}
+            />
+          )
         }
         className="h-dvh gaze-display-locked"
       />

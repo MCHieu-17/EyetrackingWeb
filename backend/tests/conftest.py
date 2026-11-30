@@ -227,17 +227,18 @@ async def create_course(
     title: str = "Test Course",
     require_calibration: bool = False,
     show_gaze_dot: bool = False,
+    show_chatbot: bool = True,
 ) -> dict:
     course_id = new_uuid()
     await execute(
         """
         INSERT INTO courses
             (id, owner_id, created_by, title, description, status,
-             published_at, require_calibration, show_gaze_dot)
+             published_at, require_calibration, show_gaze_dot, show_chatbot)
         VALUES
             (:id, :teacher, :teacher, :title, '', :status,
              CASE WHEN :is_published THEN now() ELSE NULL END,
-             :require_calibration, :show_gaze_dot)
+             :require_calibration, :show_gaze_dot, :show_chatbot)
         """,
         {
             "id": course_id,
@@ -247,6 +248,7 @@ async def create_course(
             "is_published": status == "published",
             "require_calibration": require_calibration,
             "show_gaze_dot": show_gaze_dot,
+            "show_chatbot": show_chatbot,
         },
     )
     module_id = new_uuid()

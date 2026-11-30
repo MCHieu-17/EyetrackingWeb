@@ -20,11 +20,14 @@ export function StudentPreview({
   controller,
   hoveredCode,
   onHover,
+  chatHidden = false,
 }: {
   courseTitle: string;
   controller: AoiEditorController;
   hoveredCode: string | null;
   onHover: (code: string | null) => void;
+  /** Cờ cấp khóa `showChatbot` tắt: bản xem trước cũng ẩn nút/panel trợ lý. */
+  chatHidden?: boolean;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const shellRef = useRef<HTMLDivElement>(null);
@@ -66,6 +69,9 @@ export function StudentPreview({
   const scaledHeight = DESIGN_HEIGHT * scale;
   const left = Math.max(0, (containerSize.width - scaledWidth) / 2);
   const top = Math.max(0, (containerSize.height - scaledHeight) / 2);
+  // Cờ khóa học tắt trợ lý thì preview cũng không mở chat -> layout AOI khớp
+  // đúng những gì học viên thật thấy.
+  const chatVisible = chatHidden ? false : chatOpen;
 
   const hint =
     controller.mode === "interact"
@@ -153,8 +159,9 @@ export function StudentPreview({
             slides={controller.slides}
             currentSlide={controller.currentSlideIndex}
             activeIsQuiz={controller.activeIsQuiz}
-            chatOpen={chatOpen}
+            chatOpen={chatVisible}
             chatAllowed
+            chatHidden={chatHidden}
             onToggleChat={() => setChatOpen((value) => !value)}
             onSelectLesson={controller.selectLesson}
             onPrevSlide={controller.prevSlide}
@@ -195,10 +202,12 @@ export function StudentPreview({
             }
             quizContent={<ReaderQuizPreview />}
             chatPanel={
-              <ReaderChatPreview
-                open={chatOpen}
-                onClose={() => setChatOpen(false)}
-              />
+              chatHidden ? null : (
+                <ReaderChatPreview
+                  open={chatVisible}
+                  onClose={() => setChatOpen(false)}
+                />
+              )
             }
             contentMaxWidth="1120px"
             className="h-full"
@@ -216,7 +225,7 @@ export function StudentPreview({
           hoveredCode={hoveredCode}
           showOverlays={controller.showOverlays}
           canManage={controller.canManage}
-          layoutKey={`${controller.activeSlideId}:${chatOpen}:${controller.mode}:${controller.tab}`}
+          layoutKey={`${controller.activeSlideId}:${chatVisible}:${controller.mode}:${controller.tab}`}
           onSelect={controller.setSelectedCode}
           onHover={onHover}
           onCreateSlide={controller.createSlideAoi}

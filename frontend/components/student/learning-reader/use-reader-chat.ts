@@ -8,16 +8,23 @@ export function useReaderChat({
   activeLessonId,
   assistantMode,
   assistantAssignmentId,
+  courseChatbotEnabled,
 }: {
   courseId: string;
   activeLessonId: string;
   assistantMode: "reader" | "quiz" | "review";
   assistantAssignmentId: string | null;
+  /** Cờ cấp khóa `showChatbot`: false thì ẩn hẳn trợ lý khỏi khóa. */
+  courseChatbotEnabled: boolean;
 }) {
   // Chat dock bên phải. Chỉ dùng ở desktop (>= xl); mobile không thiết kế.
   const [chatOpen, setChatOpen] = useState(false);
   const chatAccess = useChatAccess(courseId, chatOpen || assistantMode === "quiz");
   const chatAllowed = chatAccess.data?.allowed === true && !chatAccess.isError;
+  // Giáo viên tắt trợ lý cho cả khóa: ẩn nút/panel, khác với "khóa tạm" khi
+  // đang làm bài tập không cho phép chatbot.
+  const chatHidden =
+    !courseChatbotEnabled || chatAccess.data?.code === "course_disabled";
   const refreshChatAccess = chatAccess.refetch;
 
   useEffect(() => {
@@ -26,8 +33,8 @@ export function useReaderChat({
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (!chatAllowed) setChatOpen(false);
-  }, [chatAllowed]);
+    if (!chatAllowed || chatHidden) setChatOpen(false);
+  }, [chatAllowed, chatHidden]);
 
   const assistantButtonRef = useRef<HTMLButtonElement>(null);
   const wasChatOpen = useRef(false);
@@ -41,6 +48,7 @@ export function useReaderChat({
   }, [chatOpen]);
 
   const toggleChat = async () => {
+    if (chatHidden) return;
     if (chatOpen) {
       setChatOpen(false);
       return;
@@ -61,6 +69,7 @@ export function useReaderChat({
   return {
     chatOpen,
     chatAllowed,
+    chatHidden,
     chatAccess,
     assistantButtonRef,
     toggleChat,

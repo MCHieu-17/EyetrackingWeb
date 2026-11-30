@@ -147,4 +147,5 @@ async def get_published_outline(
         show_gaze_dot=course.show_gaze_dot,
         show_camera_preview=course.show_camera_preview,
         require_calibration=course.require_calibration,
+        show_chatbot=course.show_chatbot,
     )

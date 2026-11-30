@@ -80,10 +80,10 @@ async def _persist_assistant(
 async def ensure_access_in_db(
     check: AsyncSession, session: ChatSession | ChatSessionSnapshot
 ) -> None:
-    enrolled = (
+    course = (
         await check.execute(
-            select(Enrollment.id)
-            .join(Course, Course.id == Enrollment.course_id)
+            select(Course)
+            .join(Enrollment, Enrollment.course_id == Course.id)
             .where(
                 Enrollment.course_id == session.course_id,
                 Enrollment.student_id == session.student_id,
@@ -92,9 +92,9 @@ async def ensure_access_in_db(
             )
         )
     ).scalar_one_or_none()
-    if enrolled is None:
+    if course is None:
         raise HTTPException(403, detail="Khóa học không còn khả dụng")
-    await require_chat_access(check, session.course_id, session.student_id)
+    await require_chat_access(check, course, session.student_id)
 
     attempt_status = None
     if session.quiz_attempt_id:

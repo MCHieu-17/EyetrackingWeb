@@ -9,6 +9,7 @@ export interface Fixtures {
   module_id: string;
   lesson_id: string;
   quiz_id: string;
+  quiz_multi_id: string;
   enrollment_id: string;
   visit_id: string;
   slide_ids: string[];
@@ -33,16 +34,26 @@ export async function login(page: Page, email: string): Promise<void> {
   await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
 }
 
+// Cache access token của API login trong tiến trình worker: rate limit
+// `/api/auth/login` là 10 lần/phút/IP nên nhiều spec dọn dữ liệu liên tiếp sẽ
+// chạm 429 nếu mỗi lần gọi lại đăng nhập. `workers: 1` nên cache dùng chung.
+const tokenCache = new Map<string, { token: string; at: number }>();
+const TOKEN_TTL_MS = 5 * 60_000;
+
 async function bearer(
   request: APIRequestContext,
   email: string,
 ): Promise<string> {
+  const cached = tokenCache.get(email);
+  if (cached && Date.now() - cached.at < TOKEN_TTL_MS) return cached.token;
   const response = await request.post("/api/auth/login", {
     data: { email, password: PASSWORD },
   });
-  expect(response.ok()).toBeTruthy();
+  expect(response.ok(), `login API ${email}`).toBeTruthy();
   const body = await response.json();
-  return body.accessToken as string;
+  const token = body.accessToken as string;
+  tokenCache.set(email, { token, at: Date.now() });
+  return token;
 }
 
 export async function deleteCourse(

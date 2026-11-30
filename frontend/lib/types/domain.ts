@@ -21,6 +21,7 @@ export interface TeacherCourse {
   showGazeDot?: boolean;      // cờ cấp khóa: cho SV thấy chấm điểm nhìn (mọi bài giảng + bài tập)
   showCameraPreview?: boolean; // cờ cấp khóa: cho SV thấy khung xem trước camera
   requireCalibration?: boolean; // cờ cấp khóa: bắt buộc hiệu chỉnh trước khi vào học
+  showChatbot?: boolean;      // cờ cấp khóa: cho SV dùng trợ lý học tập
 }
 
 export interface LessonNode {
@@ -143,6 +144,8 @@ export interface CourseOutline {
   showCameraPreview?: boolean;
   // Cờ cấp khóa: bắt buộc hiệu chỉnh trước khi vào học.
   requireCalibration?: boolean;
+  // Cờ cấp khóa: cho sinh viên dùng trợ lý học tập trong mọi bài của khóa.
+  showChatbot?: boolean;
 }
 
 // Profile (users + student_profiles/teacher_profiles)

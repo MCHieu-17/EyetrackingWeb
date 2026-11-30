@@ -97,6 +97,7 @@ async def test_generation_and_legacy_objects_removed():
     assert "coordinate_space" not in layout_columns
     assert "visible_rect" not in layout_columns
     assert "show_camera_preview" in course_columns
+    assert "show_chatbot" in course_columns
 
 
 async def test_internal_metrics_currently_public(client):

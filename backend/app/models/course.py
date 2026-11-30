@@ -63,6 +63,9 @@ class Course(Base):
     require_calibration: Mapped[bool] = mapped_column(
         nullable=False, server_default=text("true")
     )
+    show_chatbot: Mapped[bool] = mapped_column(
+        nullable=False, server_default=text("true")
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=text("now()")
     )

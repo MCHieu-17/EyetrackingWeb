@@ -14,6 +14,8 @@ class CourseCreateIn(CamelModel):
     show_camera_preview: bool = False
     # Bắt buộc kiểm tra camera + hiệu chỉnh trước khi vào học.
     require_calibration: bool = True
+    # Cho phép dùng trợ lý học tập trong cả khóa (ẩn/hiện toàn bộ khóa).
+    show_chatbot: bool = True
 
 
 class CourseUpdateIn(CamelModel):
@@ -23,6 +25,7 @@ class CourseUpdateIn(CamelModel):
     show_gaze_dot: bool | None = None
     show_camera_preview: bool | None = None
     require_calibration: bool | None = None
+    show_chatbot: bool | None = None
 
 
 class ModuleCreateIn(CamelModel):
@@ -56,6 +59,10 @@ class CourseShowCameraPreviewIn(CamelModel):
 
 class CourseRequireCalibrationIn(CamelModel):
     require_calibration: bool
+
+
+class CourseShowChatbotIn(CamelModel):
+    show_chatbot: bool
 
 
 class StudentsAddIn(CamelModel):
@@ -107,6 +114,7 @@ class TeacherCourseOut(CamelModel):
     show_gaze_dot: bool = False  # cờ cấp khóa: cho SV thấy chấm điểm nhìn
     show_camera_preview: bool = False  # cờ cấp khóa: cho SV thấy khung camera
     require_calibration: bool = True  # cờ cấp khóa: bắt buộc hiệu chỉnh trước khi học
+    show_chatbot: bool = True  # cờ cấp khóa: cho SV dùng trợ lý học tập
 
 
 class LessonItemOut(CamelModel):
@@ -138,6 +146,8 @@ class CourseOutlineOut(CamelModel):
     show_camera_preview: bool = False
     # Cờ cấp khóa: bắt buộc hiệu chỉnh trước khi vào học.
     require_calibration: bool = True
+    # Cờ cấp khóa: cho sinh viên dùng trợ lý học tập trong mọi bài của khóa.
+    show_chatbot: bool = True
 
 
 class CourseSummaryOut(CamelModel):

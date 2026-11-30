@@ -51,7 +51,7 @@ async def get_chat_access(
 ):
     course = await get_course_or_404(db, str(course_id))
     await _require_enrolled(db, course.id, user)
-    return await chat_access(db, course.id, user.id)
+    return await chat_access(db, course, user.id)
 
 
 @router.get(
@@ -69,7 +69,7 @@ async def list_sessions(
 ):
     course = await get_course_or_404(db, str(course_id))
     await _require_enrolled(db, course.id, user)
-    await require_chat_access(db, course.id, user.id)
+    await require_chat_access(db, course, user.id)
 
     current_key = None
     if assignment_id is not None:
@@ -159,7 +159,7 @@ async def stream_message(
 ):
     course = await get_course_or_404(db, str(course_id))
     await _require_enrolled(db, course.id, user)
-    await require_chat_access(db, course.id, user.id)
+    await require_chat_access(db, course, user.id)
     (
         session,
         lesson,
@@ -220,7 +220,7 @@ async def list_messages(
     session = await _session_or_404(db, session_id, user)
     course = await get_course_or_404(db, session.course_id)
     await _require_enrolled(db, course.id, user)
-    await require_chat_access(db, course.id, user.id)
+    await require_chat_access(db, course, user.id)
     rows = (
         (
             await db.execute(

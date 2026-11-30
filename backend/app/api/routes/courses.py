@@ -24,6 +24,7 @@ from app.schemas.course import (
     CourseOutlineOut,
     CourseRequireCalibrationIn,
     CourseShowCameraPreviewIn,
+    CourseShowChatbotIn,
     CourseUpdateIn,
     ModuleNodeOut,
     StudentDirectoryOut,
@@ -103,6 +104,7 @@ async def create_course(
         show_gaze_dot=body.show_gaze_dot,
         show_camera_preview=body.show_camera_preview,
         require_calibration=body.require_calibration,
+        show_chatbot=body.show_chatbot,
     )
     await db.commit()
     await db.refresh(course)
@@ -121,6 +123,7 @@ async def create_course(
         show_gaze_dot=course.show_gaze_dot,
         show_camera_preview=course.show_camera_preview,
         require_calibration=course.require_calibration,
+        show_chatbot=course.show_chatbot,
     )
 
 
@@ -142,6 +145,7 @@ async def update_course(
         show_gaze_dot=data.get("show_gaze_dot"),
         show_camera_preview=data.get("show_camera_preview"),
         require_calibration=data.get("require_calibration"),
+        show_chatbot=data.get("show_chatbot"),
         status=data.get("status"),
     )
     await db.commit()
@@ -163,6 +167,7 @@ async def update_course(
         show_gaze_dot=course.show_gaze_dot,
         show_camera_preview=course.show_camera_preview,
         require_calibration=course.require_calibration,
+        show_chatbot=course.show_chatbot,
     )
 
 
@@ -213,6 +218,22 @@ async def set_course_camera_preview(
     course.updated_at = _now()
     await db.commit()
     return {"ok": True, "showCameraPreview": course.show_camera_preview}
+
+
+@router.patch("/teacher/courses/{course_id}/chatbot", response_model=dict)
+async def set_course_chatbot(
+    course_id: str,
+    body: CourseShowChatbotIn,
+    user: User = Depends(require_roles("teacher", "admin")),
+    db: AsyncSession = Depends(get_db),
+):
+    course = await get_owned_course(db, course_id, user)
+    course.show_chatbot = body.show_chatbot
+    # Cache outline dùng `course.updated_at` trong key; bump để sinh viên
+    # refresh là thấy cờ mới thay vì bản cache 60s.
+    course.updated_at = _now()
+    await db.commit()
+    return {"ok": True, "showChatbot": course.show_chatbot}
 
 
 @router.delete("/teacher/courses/{course_id}")

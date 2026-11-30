@@ -241,6 +241,8 @@ interface ChatAccess {
   allowed: boolean;
   reason: string | null;
   blockedUntil: string | null;
+  /** `course_disabled`: GV tắt trợ lý cho cả khóa; `quiz_locked`: tạm khóa khi làm bài. */
+  code?: "course_disabled" | "quiz_locked" | null;
 }
 
 export async function getChatAccess(courseId: string): Promise<ChatAccess> {

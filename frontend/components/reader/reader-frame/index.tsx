@@ -22,6 +22,7 @@ interface ReaderFrameProps {
   activeIsQuiz: boolean;
   chatOpen: boolean;
   chatAllowed: boolean;
+  chatHidden?: boolean;
   chatReason?: string | null;
   chatButtonRef?: RefObject<HTMLButtonElement | null>;
   onToggleChat: () => void;
@@ -58,6 +59,7 @@ export function ReaderFrame({
   activeIsQuiz,
   chatOpen,
   chatAllowed,
+  chatHidden = false,
   chatReason,
   chatButtonRef,
   onToggleChat,
@@ -124,6 +126,7 @@ export function ReaderFrame({
         preview={preview}
         chatOpen={chatOpen}
         chatAllowed={chatAllowed}
+        chatHidden={chatHidden}
         chatReason={chatReason}
         chatButtonRef={chatButtonRef}
         onToggleChat={onToggleChat}
@@ -132,7 +135,7 @@ export function ReaderFrame({
         onOpenMobileOutline={() => setMobileOutlineOpen(true)}
       />
 
-      {!preview && !chatAllowed && chatReason && (
+      {!preview && !chatHidden && !chatAllowed && chatReason && (
         <p
           role="status"
           className="rounded-xl border border-warning/30 bg-warning/10 px-4 py-2 text-xs text-foreground"

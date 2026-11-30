@@ -93,6 +93,7 @@ async def list_teacher_courses(
             show_gaze_dot=course.show_gaze_dot,
             show_camera_preview=course.show_camera_preview,
             require_calibration=course.require_calibration,
+            show_chatbot=course.show_chatbot,
         )
         for course, lesson_count in rows
     ]
@@ -107,6 +108,7 @@ async def create_course(
     show_gaze_dot: bool,
     show_camera_preview: bool,
     require_calibration: bool,
+    show_chatbot: bool = True,
 ) -> Course:
     teacher = await db.get(TeacherProfile, user.id)
     if teacher is None:
@@ -132,6 +134,7 @@ async def create_course(
         show_gaze_dot=show_gaze_dot,
         show_camera_preview=show_camera_preview,
         require_calibration=require_calibration,
+        show_chatbot=show_chatbot,
     )
     db.add(course)
     await db.flush()
@@ -148,6 +151,7 @@ async def update_course_metadata(
     show_gaze_dot: bool | None = None,
     show_camera_preview: bool | None = None,
     require_calibration: bool | None = None,
+    show_chatbot: bool | None = None,
     status: str | None = None,
 ) -> Course:
     if title is not None:
@@ -160,6 +164,8 @@ async def update_course_metadata(
         course.show_camera_preview = show_camera_preview
     if require_calibration is not None:
         course.require_calibration = require_calibration
+    if show_chatbot is not None:
+        course.show_chatbot = show_chatbot
     if status in {"draft", "published", "archived"}:
         course.status = status
         if status == "published" and course.published_at is None:

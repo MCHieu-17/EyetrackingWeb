@@ -81,6 +81,8 @@ interface CourseWriteInput {
   showCameraPreview?: boolean;
   /** Cờ cấp khóa: bắt buộc hiệu chỉnh trước khi vào học. */
   requireCalibration?: boolean;
+  /** Cờ cấp khóa: cho sinh viên dùng trợ lý học tập trong mọi bài của khóa. */
+  showChatbot?: boolean;
 }
 
 export function createCourse(input: CourseWriteInput): Promise<TeacherCourse> {
@@ -138,6 +140,16 @@ export function setCourseCameraPreview(
   return apiFetch(`/api/teacher/courses/${courseId}/camera-preview`, {
     method: "PATCH",
     body: { showCameraPreview },
+  });
+}
+
+export function setCourseChatbot(
+  courseId: string,
+  showChatbot: boolean,
+): Promise<{ ok: boolean; showChatbot: boolean }> {
+  return apiFetch(`/api/teacher/courses/${courseId}/chatbot`, {
+    method: "PATCH",
+    body: { showChatbot },
   });
 }
 
