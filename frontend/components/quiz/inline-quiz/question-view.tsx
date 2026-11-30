@@ -62,8 +62,11 @@ export function QuestionView({
         className="mt-4 h-1 shrink-0 bg-muted"
       />
 
+      {/* key phải unique giữa các phần tử anh em: hai key trùng nhau làm React
+          bỏ sót node cũ, đề câu trước còn nằm trong DOM. Key riêng cũng để
+          khung đề/đáp án cuộn lại từ đầu khi sang câu khác. */}
       <h2
-        key={question.id}
+        key={`${question.id}:prompt`}
         className="mt-6 max-h-[35%] shrink-0 overflow-y-auto overscroll-contain pr-1 text-lg font-semibold leading-7 text-foreground sm:text-xl"
       >
         {question.prompt}
@@ -75,7 +78,7 @@ export function QuestionView({
       )}
 
       <fieldset
-        key={question.id}
+        key={`${question.id}:options`}
         data-aoi="quiz-options"
         className="mt-5 min-h-0 flex-1 space-y-2.5 overflow-y-auto overscroll-contain pr-1"
       >

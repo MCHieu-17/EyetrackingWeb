@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { RiRefreshLine } from "@remixicon/react";
 import {
   useQuizAssignment,
   useQuizAttempt,
@@ -70,6 +71,9 @@ function InlineQuizSession({
   const [answers, setAnswers] = useState<Record<string, string[]>>({});
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [expired, setExpired] = useState(false);
+  // true khi lần "Làm lại" gần nhất đi qua POST /attempts (lượt cũ hết giờ nhưng
+  // client chưa thấy status expired) thay vì POST /attempts/{id}/retry.
+  const [retryViaStart, setRetryViaStart] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const expiresAt = assignment?.expiresAt;
   const attempt = attemptQuery.data;
@@ -139,6 +143,35 @@ function InlineQuizSession({
     );
   }
 
+  // Giáo viên bật "cho phép làm lại" và bài còn mở thì mở được lượt mới, kể cả
+  // khi lượt trước đã nộp hoặc đã hết giờ (backend kiểm tra lại cùng điều kiện).
+  const canRetryQuiz =
+    Boolean(assignment.allowRetry) && assignment.status === "published";
+  const retryQuiz = () => {
+    if (!attempt) return;
+    const lessonId = assignment.lessonId ?? "";
+    const onSuccess = () => {
+      // Lượt làm cũ vẫn còn trong lịch sử; dựng lại UI từ đầu.
+      setCurrentIndex(0);
+      setAnswers({});
+      setExpired(false);
+    };
+    // Lượt đang làm nhưng đã quá giờ (client tự phát hiện): backend sẽ đánh dấu
+    // expired rồi áp chính sách allowRetry khi gọi POST /attempts (get-or-create).
+    const viaStart = attempt.status === "in_progress";
+    setRetryViaStart(viaStart);
+    if (viaStart) {
+      startAttempt.mutate({ lessonId }, { onSuccess });
+      return;
+    }
+    retryAttempt.mutate({ attemptId: attempt.id, lessonId }, { onSuccess });
+  };
+  const retrying =
+    retryAttempt.isPending || (retryViaStart && startAttempt.isPending);
+  const retryError = retryViaStart
+    ? getRetryError(startAttempt.isError, startAttempt.error)
+    : getRetryError(retryAttempt.isError, retryAttempt.error);
+
   if (attempt && shouldShowReview(attempt)) {
     // Review nhiều câu cần cuộn, nhưng khung `quiz` bên ngoài vẫn cố định
     // nên rect AOI của bài tập không đổi.
@@ -150,35 +183,50 @@ function InlineQuizSession({
           onNext={onNext}
           hasNext={hasNext}
           // Chỉ làm lại được khi giáo viên bật cờ và bài vẫn đang mở.
-          canRetry={Boolean(assignment.allowRetry) && assignment.status === "published" && !expired}
-          retrying={retryAttempt.isPending}
-          retryError={getRetryError(retryAttempt.isError, retryAttempt.error)}
-          onRetry={() =>
-            retryAttempt.mutate(
-              { attemptId: attempt.id, lessonId: assignment.lessonId ?? "" },
-              {
-                onSuccess: () => {
-                  // Lượt làm cũ vẫn còn trong lịch sử; dựng lại UI từ đầu.
-                  setCurrentIndex(0);
-                  setAnswers({});
-                  setExpired(false);
-                },
-              },
-            )
-          }
+          canRetry={canRetryQuiz && !expired}
+          retrying={retrying}
+          retryError={retryError}
+          onRetry={retryQuiz}
         />
       </div>
     );
   }
 
   if (assignment.status === "closed" || expired || attempt?.status === "expired") {
+    // Hết giờ hoặc giáo viên đóng bài: chỉ mở được lượt mới khi bài còn mở và
+    // giáo viên đã bật "cho phép làm lại" (backend kiểm tra lại cùng điều kiện).
     return (
       <div className="flex h-full min-h-0 items-center justify-center overflow-hidden p-2">
         <div className="flex max-h-full flex-col items-center gap-3 overflow-y-auto rounded-2xl border border-border/80 bg-white p-10 text-center shadow-xs">
           <p className="text-sm font-semibold text-foreground">Bài tập đã đóng</p>
           <p className="max-w-sm text-sm text-muted-foreground">
-            Hạn nộp hoặc thời gian làm bài đã kết thúc.
+            {attempt
+              ? "Bạn đã hết thời gian làm bài. Lượt này không được tính điểm."
+              : "Hạn nộp hoặc thời gian làm bài đã kết thúc."}
           </p>
+          {canRetryQuiz && attempt ? (
+            <Button
+              size="sm"
+              disabled={retrying}
+              onClick={retryQuiz}
+            >
+              <RiRefreshLine className="size-4" />
+              {retrying ? "Đang mở lượt mới..." : "Làm lại"}
+            </Button>
+          ) : (
+            attempt &&
+            assignment.status === "published" &&
+            !assignment.allowRetry && (
+              <p className="max-w-sm text-xs text-muted-foreground">
+                Giáo viên chưa cho phép làm lại bài này.
+              </p>
+            )
+          )}
+          {retryError && (
+            <p role="alert" className="max-w-sm text-sm text-destructive">
+              {retryError}
+            </p>
+          )}
           <NextButton onNext={onNext} hasNext={hasNext} />
         </div>
       </div>

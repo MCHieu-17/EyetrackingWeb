@@ -2,6 +2,7 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.access import course_of_lesson
@@ -65,6 +66,87 @@ async def _attempt_or_404(db: AsyncSession, attempt_id: str) -> QuizAttempt:
     return attempt
 
 
+def _expire_stale(attempt: QuizAttempt | None, now: datetime) -> bool:
+    """Đánh dấu lượt in_progress đã quá hạn; caller tự flush/commit."""
+    if attempt is None or attempt.status != "in_progress":
+        return False
+    if attempt.expires_at > now:
+        return False
+    attempt.status = "expired"
+    return True
+
+
+async def _open_attempt(
+    db: AsyncSession, enrollment_id: str, lesson_id: str
+) -> QuizAttempt | None:
+    return (
+        await db.execute(
+            select(QuizAttempt).where(
+                QuizAttempt.enrollment_id == enrollment_id,
+                QuizAttempt.lesson_id == lesson_id,
+                QuizAttempt.status == "in_progress",
+            )
+        )
+    ).scalars().first()
+
+
+async def _latest_attempt(
+    db: AsyncSession, enrollment_id: str, lesson_id: str
+) -> QuizAttempt | None:
+    return (
+        await db.execute(
+            select(QuizAttempt)
+            .where(
+                QuizAttempt.enrollment_id == enrollment_id,
+                QuizAttempt.lesson_id == lesson_id,
+            )
+            .order_by(QuizAttempt.attempt_no.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+
+
+def _retry_blocked(last: QuizAttempt | None, config: dict) -> HTTPException | None:
+    """Lượt đã nộp/hết giờ chỉ được mở lượt mới khi giáo viên bật allowRetry."""
+    if last is None or config.get("allowRetry"):
+        return None
+    if last.status == "submitted":
+        return HTTPException(
+            status.HTTP_409_CONFLICT,
+            detail={"code": "attempt_submitted", "message": "Bạn đã nộp bài này"},
+        )
+    if last.status == "expired":
+        return HTTPException(
+            status.HTTP_409_CONFLICT,
+            detail={"code": "attempt_expired", "message": "Lượt làm trước đã hết giờ"},
+        )
+    return None
+
+
+async def _commit_new_attempt(
+    db: AsyncSession, attempt: QuizAttempt, enrollment_id: str, lesson_id: str
+) -> QuizAttemptOut:
+    """Ghi lượt mới; hai request song song thì trả lại lượt đang mở."""
+    db.add(attempt)
+    try:
+        await db.commit()
+    except IntegrityError:
+        # Partial unique ux_quiz_attempts_one_in_progress / unique attempt_no.
+        await db.rollback()
+        existing = await _open_attempt(db, enrollment_id, lesson_id)
+        if existing is None:
+            raise HTTPException(
+                status.HTTP_409_CONFLICT,
+                detail={
+                    "code": "attempt_conflict",
+                    "message": "Không thể bắt đầu lượt làm mới, vui lòng thử lại",
+                },
+            )
+        return attempt_out(existing)
+    await db.refresh(attempt)
+    return attempt_out(attempt)
+
+
 @router.get("/api/lessons/{lesson_id}/quiz", response_model=QuizAssignmentOut)
 async def get_quiz_spec(
     lesson_id: str,
@@ -86,17 +168,7 @@ async def get_quiz_spec(
             raise HTTPException(
                 status.HTTP_403_FORBIDDEN, detail="Bạn chưa tham gia khóa học"
             )
-        attempt = (
-            await db.execute(
-                select(QuizAttempt)
-                .where(
-                    QuizAttempt.enrollment_id == enrollment.id,
-                    QuizAttempt.lesson_id == lesson.id,
-                )
-                .order_by(QuizAttempt.attempt_no.desc())
-                .limit(1)
-            )
-        ).scalar_one_or_none()
+        attempt = await _latest_attempt(db, enrollment.id, lesson.id)
     elif not await can_access_course(db, course, user):
         raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Không có quyền")
     return assignment_out(
@@ -121,40 +193,28 @@ async def start_attempt(
             status.HTTP_403_FORBIDDEN, detail="Bạn chưa tham gia khóa học"
         )
 
-    existing = (
-        await db.execute(
-            select(QuizAttempt)
-            .where(
-                QuizAttempt.enrollment_id == enrollment.id,
-                QuizAttempt.lesson_id == lesson.id,
-                QuizAttempt.status == "in_progress",
-            )
-            .order_by(QuizAttempt.attempt_no.desc())
-            .limit(1)
-        )
-    ).scalar_one_or_none()
-    if existing is not None:
+    now = _now()
+    existing = await _open_attempt(db, enrollment.id, lesson.id)
+    # Lượt đang làm còn hạn thì dùng lại; hết hạn thì đánh dấu expired rồi
+    # xét quyền mở lượt mới (trước đây trả lại lượt chết → học viên bị kẹt).
+    if existing is not None and not _expire_stale(existing, now):
         return attempt_out(existing)
+    if existing is not None:
+        # Ghi trạng thái hết hạn ngay, kể cả khi sau đó bị chặn mở lượt mới.
+        await db.commit()
 
-    last = (
-        await db.execute(
-            select(QuizAttempt)
-            .where(
-                QuizAttempt.enrollment_id == enrollment.id,
-                QuizAttempt.lesson_id == lesson.id,
-            )
-            .order_by(QuizAttempt.attempt_no.desc())
-            .limit(1)
-        )
-    ).scalar_one_or_none()
-    if last is not None and last.status == "submitted" and not config.get("allowRetry"):
+    last = await _latest_attempt(db, enrollment.id, lesson.id)
+    blocked = _retry_blocked(last, config)
+    if blocked is not None:
+        raise blocked
+
+    expires_at = attempt_expiry(config, now)
+    if expires_at <= now:
         raise HTTPException(
             status.HTTP_409_CONFLICT,
-            detail={"code": "attempt_submitted", "message": "Bạn đã nộp bài này"},
+            detail={"code": "quiz_due", "message": "Bài tập đã quá hạn nộp"},
         )
 
-    now = _now()
-    expires_at = attempt_expiry(config, now)
     attempt = QuizAttempt(
         enrollment_id=enrollment.id,
         lesson_id=lesson.id,
@@ -166,10 +226,7 @@ async def start_attempt(
         answers={},
         grading={},
     )
-    db.add(attempt)
-    await db.commit()
-    await db.refresh(attempt)
-    return attempt_out(attempt)
+    return await _commit_new_attempt(db, attempt, enrollment.id, lesson.id)
 
 
 @router.get(
@@ -270,7 +327,8 @@ async def retry_attempt(
     db: AsyncSession = Depends(get_db),
 ):
     attempt = await _attempt_or_404(db, attempt_id)
-    if attempt.status != "submitted":
+    # Cho làm lại từ lượt đã nộp hoặc đã hết giờ (màn "hết giờ" của reader).
+    if attempt.status not in {"submitted", "expired"}:
         raise HTTPException(
             status.HTTP_409_CONFLICT,
             detail={"code": "attempt_not_submitted", "message": "Lượt làm chưa nộp"},
@@ -288,24 +346,30 @@ async def retry_attempt(
             status.HTTP_403_FORBIDDEN,
             detail="Giáo viên chưa cho phép làm lại bài này",
         )
-    existing = (
-        await db.execute(
-            select(QuizAttempt).where(
-                QuizAttempt.enrollment_id == attempt.enrollment_id,
-                QuizAttempt.lesson_id == attempt.lesson_id,
-                QuizAttempt.status == "in_progress",
-            )
-        )
-    ).scalar_one_or_none()
-    if existing is not None:
-        return attempt_out(existing)
 
+    enrollment_id = attempt.enrollment_id
+    lesson_id = attempt.lesson_id
     now = _now()
+    existing = await _open_attempt(db, enrollment_id, lesson_id)
+    if existing is not None and not _expire_stale(existing, now):
+        return attempt_out(existing)
+    if existing is not None:
+        await db.commit()
+
+    # attempt_no luôn tính từ lượt mới nhất, không từ lượt client gửi lên:
+    # retry một lượt cũ không được đụng unique (enrollment, lesson, attempt_no).
+    last = await _latest_attempt(db, enrollment_id, lesson_id)
     expires_at = attempt_expiry(config, now)
+    if expires_at <= now:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            detail={"code": "quiz_due", "message": "Bài tập đã quá hạn nộp"},
+        )
+
     new_attempt = QuizAttempt(
-        enrollment_id=attempt.enrollment_id,
-        lesson_id=attempt.lesson_id,
-        attempt_no=attempt.attempt_no + 1,
+        enrollment_id=enrollment_id,
+        lesson_id=lesson_id,
+        attempt_no=(last.attempt_no + 1) if last else 1,
         status="in_progress",
         started_at=now,
         expires_at=expires_at,
@@ -313,7 +377,4 @@ async def retry_attempt(
         answers={},
         grading={},
     )
-    db.add(new_attempt)
-    await db.commit()
-    await db.refresh(new_attempt)
-    return attempt_out(new_attempt)
+    return await _commit_new_attempt(db, new_attempt, enrollment_id, lesson_id)

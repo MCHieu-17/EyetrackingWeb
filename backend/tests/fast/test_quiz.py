@@ -243,3 +243,151 @@ async def test_quiz_attempt_list_permissions(client_factory):
     all_attempts = await teacher_client.get(f"/api/lessons/{quiz_id}/attempts")
     assert all_attempts.status_code == 200
     assert len(all_attempts.json()) == 1
+
+
+async def _set_allow_retry(quiz_id: str, value: bool) -> None:
+    await execute(
+        "UPDATE lessons SET quiz_config = jsonb_set(quiz_config, "
+        "'{allowRetry}', CAST(:value AS jsonb)) WHERE id = :id",
+        {"id": quiz_id, "value": "true" if value else "false"},
+    )
+
+
+async def test_quiz_retry_policy_is_read_from_current_assignment(client):
+    """Bật allowRetry sau khi học viên đã nộp phải có hiệu lực ngay."""
+    teacher = await create_user(role="teacher", email="t-quiz-live@example.com")
+    student = await create_user(email="s-quiz-live@example.com")
+    ids = await create_course(
+        teacher_id=teacher["id"], student_id=student["id"], status="published"
+    )
+    quiz_id = await create_quiz(module_id=ids["module_id"], allow_retry=False)
+    await login(client, student["email"])
+    attempt = (await client.post(f"/api/lessons/{quiz_id}/attempts")).json()
+    await client.post(
+        f"/api/attempts/{attempt['id']}/submit", json={"answers": {"q1": ["a"]}}
+    )
+
+    before = await client.get(f"/api/lessons/{quiz_id}/quiz")
+    assert before.json()["allowRetry"] is False
+
+    await _set_allow_retry(quiz_id, True)
+
+    after = await client.get(f"/api/lessons/{quiz_id}/quiz")
+    assert after.json()["allowRetry"] is True
+    # Nội dung/đáp án vẫn lấy từ snapshot của lượt đã nộp.
+    assert after.json()["questions"][0]["correctOptionIds"] == ["a"]
+
+    retried = await client.post(f"/api/attempts/{attempt['id']}/retry")
+    assert retried.status_code == 201, retried.text
+    assert retried.json()["status"] == "in_progress"
+
+
+async def test_quiz_expired_attempt_requires_retry_flag(client):
+    """Lượt quá hạn phải được đánh expired, không trả lại lượt chết."""
+    teacher = await create_user(role="teacher", email="t-quiz-stale@example.com")
+    student = await create_user(email="s-quiz-stale@example.com")
+    ids = await create_course(
+        teacher_id=teacher["id"], student_id=student["id"], status="published"
+    )
+    quiz_id = await create_quiz(module_id=ids["module_id"], allow_retry=False)
+    await login(client, student["email"])
+    first = (await client.post(f"/api/lessons/{quiz_id}/attempts")).json()
+    await execute(
+        "UPDATE quiz_attempts SET expires_at = now() - interval '1 minute' "
+        "WHERE id = :id",
+        {"id": first["id"]},
+    )
+
+    blocked = await client.post(f"/api/lessons/{quiz_id}/attempts")
+    assert blocked.status_code == 409
+    assert blocked.json()["detail"]["code"] == "attempt_expired"
+    row = await fetch_one(
+        "SELECT status FROM quiz_attempts WHERE id = :id", {"id": first["id"]}
+    )
+    assert row["status"] == "expired"
+
+    await _set_allow_retry(quiz_id, True)
+
+    restarted = await client.post(f"/api/lessons/{quiz_id}/attempts")
+    assert restarted.status_code == 201, restarted.text
+    assert restarted.json()["id"] != first["id"]
+    latest = await fetch_one(
+        "SELECT max(attempt_no) AS attempt_no FROM quiz_attempts "
+        "WHERE lesson_id = :id",
+        {"id": quiz_id},
+    )
+    assert latest["attempt_no"] == 2
+
+
+async def test_quiz_retry_from_expired_attempt(client):
+    teacher = await create_user(role="teacher", email="t-quiz-exp-retry@example.com")
+    student = await create_user(email="s-quiz-exp-retry@example.com")
+    ids = await create_course(
+        teacher_id=teacher["id"], student_id=student["id"], status="published"
+    )
+    quiz_id = await create_quiz(module_id=ids["module_id"], allow_retry=True)
+    await login(client, student["email"])
+    first = (await client.post(f"/api/lessons/{quiz_id}/attempts")).json()
+    await execute(
+        "UPDATE quiz_attempts SET status = 'expired', "
+        "expires_at = now() - interval '1 minute' WHERE id = :id",
+        {"id": first["id"]},
+    )
+
+    retried = await client.post(f"/api/attempts/{first['id']}/retry")
+    assert retried.status_code == 201, retried.text
+    assert retried.json()["status"] == "in_progress"
+    assert retried.json()["id"] != first["id"]
+
+
+async def test_quiz_retry_from_older_attempt_does_not_conflict(client):
+    """Retry một lượt cũ phải dùng attempt_no lớn nhất, không 500 do unique."""
+    teacher = await create_user(role="teacher", email="t-quiz-old@example.com")
+    student = await create_user(email="s-quiz-old@example.com")
+    ids = await create_course(
+        teacher_id=teacher["id"], student_id=student["id"], status="published"
+    )
+    quiz_id = await create_quiz(module_id=ids["module_id"], allow_retry=True)
+    await login(client, student["email"])
+    first = (await client.post(f"/api/lessons/{quiz_id}/attempts")).json()
+    await client.post(
+        f"/api/attempts/{first['id']}/submit", json={"answers": {"q1": ["a"]}}
+    )
+    second = await client.post(f"/api/attempts/{first['id']}/retry")
+    assert second.status_code == 201, second.text
+    await client.post(
+        f"/api/attempts/{second.json()['id']}/submit",
+        json={"answers": {"q1": ["b"]}},
+    )
+
+    third = await client.post(f"/api/attempts/{first['id']}/retry")
+    assert third.status_code == 201, third.text
+    assert third.json()["id"] not in {first["id"], second.json()["id"]}
+    latest = await fetch_one(
+        "SELECT max(attempt_no) AS attempt_no FROM quiz_attempts "
+        "WHERE lesson_id = :id",
+        {"id": quiz_id},
+    )
+    assert latest["attempt_no"] == 3
+
+
+async def test_quiz_in_progress_uses_snapshot_questions(client):
+    """Sửa đề giữa lượt đang làm không được đổi đề học viên đang thấy."""
+    teacher = await create_user(role="teacher", email="t-quiz-snap-live@example.com")
+    student = await create_user(email="s-quiz-snap-live@example.com")
+    ids = await create_course(
+        teacher_id=teacher["id"], student_id=student["id"], status="published"
+    )
+    quiz_id = await create_quiz(module_id=ids["module_id"])
+    await login(client, student["email"])
+    await client.post(f"/api/lessons/{quiz_id}/attempts")
+
+    await execute(
+        "UPDATE lessons SET quiz_config = jsonb_set(quiz_config, "
+        "'{questions,0,prompt}', CAST(:prompt AS jsonb)) WHERE id = :id",
+        {"id": quiz_id, "prompt": '"Đề đã sửa"'},
+    )
+
+    spec = await client.get(f"/api/lessons/{quiz_id}/quiz")
+    assert spec.status_code == 200
+    assert spec.json()["questions"][0]["prompt"] == "1 + 1 bằng mấy?"

@@ -69,14 +69,16 @@ def assignment_out(
     reveal = user.role in {"teacher", "admin"} or (
         attempt is not None and attempt.status == "submitted"
     )
-    source_config = (
+    # Nội dung đề bám theo lượt làm đã bắt đầu (snapshot), kể cả lượt đang làm:
+    # học viên luôn thấy đúng đề mình đã mở dù giáo viên sửa đề giữa lượt.
+    content_config = (
         attempt.quiz_snapshot
-        if attempt is not None and attempt.status == "submitted" and attempt.quiz_snapshot
+        if attempt is not None and attempt.quiz_snapshot
         else config
     )
     questions = [
         reveal_question(question) if reveal else public_question(question)
-        for question in (source_config.get("questions") or [])
+        for question in (content_config.get("questions") or [])
     ]
     return QuizAssignmentOut(
         id=lesson.id,
@@ -85,18 +87,21 @@ def assignment_out(
         lesson_id=lesson.id,
         lesson_title=lesson.title,
         title=lesson.title,
-        instructions=str(source_config.get("instructions") or ""),
-        due_at=parse_datetime(source_config.get("dueAt")),
-        duration_minutes=int(source_config.get("durationMinutes") or 15),
-        status=str(source_config.get("status") or "draft"),
+        instructions=str(content_config.get("instructions") or ""),
+        due_at=parse_datetime(content_config.get("dueAt")),
+        duration_minutes=int(content_config.get("durationMinutes") or 15),
+        # Cờ chính sách luôn đọc từ quiz_config hiện tại (không dùng snapshot):
+        # giáo viên bật/tắt làm lại hoặc đóng bài phải có hiệu lực ngay với mọi
+        # học viên, kể cả người đã nộp trước khi đổi cờ.
+        status=str(config.get("status") or "draft"),
         created_at=lesson.created_at,
         expires_at=(
             attempt.expires_at
             if attempt and attempt.status == "in_progress"
             else None
         ),
-        allow_chatbot=bool(source_config.get("allowChatbot")),
-        allow_retry=bool(source_config.get("allowRetry")),
+        allow_chatbot=bool(config.get("allowChatbot")),
+        allow_retry=bool(config.get("allowRetry")),
         questions=questions,
     )
 

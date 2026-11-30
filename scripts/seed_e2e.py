@@ -150,6 +150,51 @@ async def main(output: Path) -> None:
                 module_id,
                 json.dumps(quiz_config),
             )
+
+            # Quiz nhiều câu dùng cho test chuyển câu: mỗi lượt chuyển chỉ được
+            # còn đúng một đề trong DOM.
+            multi_quiz_id = uuid.uuid4()
+            multi_quiz_config = {
+                "instructions": "Chọn đáp án đúng.",
+                "durationMinutes": 30,
+                "allowRetry": True,
+                "allowChatbot": True,
+                "status": "published",
+                "questions": [
+                    {
+                        "id": "m1",
+                        "prompt": "Câu một: 2 + 2 bằng mấy?",
+                        "options": [
+                            {"id": "a", "text": "4"},
+                            {"id": "b", "text": "5"},
+                        ],
+                        "correctOptionIds": ["a"],
+                        "allowMultiple": False,
+                        "explanation": "2 + 2 = 4",
+                        "points": 1,
+                    },
+                    {
+                        "id": "m2",
+                        "prompt": "Câu hai: 3 + 3 bằng mấy?",
+                        "options": [
+                            {"id": "a", "text": "5"},
+                            {"id": "b", "text": "6"},
+                        ],
+                        "correctOptionIds": ["b"],
+                        "allowMultiple": False,
+                        "explanation": "3 + 3 = 6",
+                        "points": 1,
+                    },
+                ],
+            }
+            await conn.execute(
+                "INSERT INTO lessons "
+                "(id, module_id, title, kind, position, quiz_config) "
+                "VALUES ($1, $2, 'Bài tập nhiều câu', 'quiz', 2, $3::jsonb)",
+                multi_quiz_id,
+                module_id,
+                json.dumps(multi_quiz_config),
+            )
             await conn.execute(
                 "INSERT INTO enrollments (id, course_id, student_id, status) "
                 "VALUES ($1, $2, $3, 'active')",
@@ -301,6 +346,7 @@ async def main(output: Path) -> None:
                         "module_id": str(module_id),
                         "lesson_id": str(lesson_id),
                         "quiz_id": str(quiz_id),
+                        "quiz_multi_id": str(multi_quiz_id),
                         "enrollment_id": str(enrollment_id),
                         "visit_id": str(visit_id),
                         "slide_ids": [str(item) for item in slide_ids],
