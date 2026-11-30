@@ -72,6 +72,16 @@ export function PdfPage({
     return () => observer.disconnect();
   }, [lazy]);
 
+  // Canvas chưa vẽ có kích thước mặc định 300×150 trong DOM, và đó chính là
+  // rect từng bị ghi vào `view_layouts.slide_rect`. Đặt 0×0 cho tới khi PDF.js
+  // vẽ xong để không tầng nào đo được ảnh giả.
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || canvas.dataset.pdfPainted === "1") return;
+    canvas.style.width = "0px";
+    canvas.style.height = "0px";
+  }, []);
+
   const render = useCallback(async () => {
     const container = containerRef.current;
     const canvas = canvasRef.current;
@@ -84,6 +94,9 @@ export function PdfPage({
     const generation = ++generationRef.current;
     renderTaskRef.current?.cancel();
     renderTaskRef.current = null;
+    // Trong lúc vẽ lại, canvas giữ kích thước cũ nhưng không còn là nguồn
+    // đáng tin để đo layout.
+    delete canvas.dataset.pdfPainted;
 
     let page: PDFPageProxy | null = null;
     let task: ReturnType<PDFPageProxy["render"]> | null = null;
@@ -118,7 +131,12 @@ export function PdfPage({
       task = page.render({ canvas, viewport });
       renderTaskRef.current = task;
       await task.promise;
-      if (generation === generationRef.current) setReady(true);
+      if (generation === generationRef.current) {
+        canvas.dataset.pdfWidth = String(Math.round(baseViewport.width));
+        canvas.dataset.pdfHeight = String(Math.round(baseViewport.height));
+        canvas.dataset.pdfPainted = "1";
+        setReady(true);
+      }
     } catch (error) {
       if (generation !== generationRef.current) return;
       if ((error as { name?: string })?.name === "RenderingCancelledException") {

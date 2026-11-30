@@ -18,6 +18,25 @@ test("teacher xem replay và tổng hợp từ dữ liệu gaze seed", async ({ 
     timeout: 15_000,
   });
 
+  // Layout seed phải hợp lệ: PDF dựng theo đúng vùng ảnh và không bị cảnh báo
+  // "Layout ghi không hợp lệ" (rect 300×150 của canvas chưa paint).
+  await expect(
+    page.locator('[aria-label^="Màn hình ghi nhận"]'),
+  ).toBeVisible();
+  await expect(page.getByText("Layout ghi không hợp lệ")).toBeHidden();
+  await expect(page.locator('[data-gaze-dot="true"]')).toBeVisible();
+
+  // Chỉ vùng giao diện có trong snapshot layout mới được vẽ: AOI UI legacy
+  // dạng rect tuyệt đối (không có `[data-aoi]` tương ứng) phải biến mất để
+  // không đè lên AOI slide.
+  for (const code of ["pdf", "sidebar", "topbar"]) {
+    await expect(page.locator(`[data-aoi-box="${code}"]`)).toHaveCount(0);
+  }
+  await expect(page.locator('[data-aoi-box="slide"]')).toHaveCount(1);
+  await expect(
+    page.getByText("Không có snapshot vùng giao diện"),
+  ).toBeHidden();
+
   await page.getByRole("button", { name: "Tổng hợp" }).click();
   await expect(
     page.getByRole("heading", { name: "Bản đồ nhiệt theo slide" }),

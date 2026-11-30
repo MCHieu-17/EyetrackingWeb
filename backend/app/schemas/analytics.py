@@ -94,6 +94,12 @@ class ReplayLayoutOut(CamelModel):
     slide_rect: dict = {}
     captured_at: str
     ui_regions: list[ReplayUiRegionOut] = []
+    # slide_rect không khớp khung slide đã đo (ví dụ canvas chưa paint).
+    # Tab Trực quan hoá dùng cờ này để cảnh báo và dựng PDF theo khung.
+    layout_suspicious: bool = False
+    # Layout có snapshot `[data-aoi]` hay không. Bundle cũ không gửi
+    # `elements`, nên replay không có bằng chứng vùng giao diện nào.
+    has_ui_snapshot: bool = False
 
 
 class ReplayViewportOut(CamelModel):

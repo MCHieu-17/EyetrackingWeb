@@ -101,22 +101,33 @@ Quy ước:
    `/api/config`, mặc định 15) qua WebSocket `/gaze`.
 2. Frame protocol v2 gồm header JSON + JPEG; metadata có presentation/layout.
 3. `ReaderContent` tạo `content_view` theo slide/quiz.
-4. `useAoiSnapshot` đo DOM, tạo `view_layout` khi layout đổi.
+4. `useAoiSnapshot` đo DOM và tự cấp `view_layout` (UUID do client sinh) khi
+   hình học đổi; không gọi API riêng — định nghĩa layout được đính kèm batch
+   gaze đầu tiên dùng nó (`layouts` trong `gaze-batches`) để backend upsert
+   trong cùng transaction với sample.
 5. Gaze point gom batch 1,5 giây hoặc 40 sample; gửi backend.
 6. Batch được persist IndexedDB trước khi POST; retry giữ nguyên
-   `batchId`/payload để backend dedup.
+   `batchId`/payload để backend dedup. Lỗi 4xx (trừ 408/425/429) bỏ batch thay
+   vì retry vô hạn.
 7. `useDisplayGuard` chặn/không ghi gaze khi phát hiện zoom trình duyệt hoặc
    fullscreen ở trang calibration/reader.
-8. Resize cửa sổ tạm dừng ghi gaze ngay; `useAoiSnapshot` tạo layout mới rồi
-   mới ghi tiếp. Gaze được quy đổi từ viewport lúc calibration sang viewport
-   hiện tại khi resize/move cửa sổ. Mở/đóng chat cũng là đổi layout: reader
-   pause + flush trước khi DOM đổi và chụp snapshot ngay; skeleton chat phải
-   giữ `data-aoi="chatbot"` để layout đầu tiên đã có vùng trợ lý.
+8. Resize/mở chat **không** tạm dừng ghi gaze: buffer được flush ngay trước khi
+   layout mới được cấp nên sample đang giữ vẫn mang layout cũ, không có khoảng
+   trống 0,5–1 giây. Gaze được quy đổi từ viewport lúc calibration sang
+   viewport hiện tại khi resize/move cửa sổ. Mở/đóng chat đổi `layoutKey` và
+   mutation bên trong `[data-aoi="chatbot"]` bị bỏ qua để chat stream theo từng
+   token không sinh layout rác; skeleton chat phải giữ `data-aoi="chatbot"`.
 
 Bất biến:
 
 - Toạ độ gaze chuẩn hóa `[0,1]` theo viewport hiện tại; layout cũng ở cùng
   hệ toạ độ. Không còn `original-v1`/`visible_rect`.
+- Snapshot `[data-aoi]` chỉ chứa phần tử **đang nhìn thấy**: bỏ phần tử ẩn
+  (`display`/`visibility`/`opacity` thấp) và phần tử bị khung cuộn của
+  ancestor cắt mất, để replay không vẽ vùng người học không hề thấy.
+- `slide_rect` là vùng ảnh PDF **đã vẽ**: chỉ lấy từ `data-pdf-width/height`
+  do `PdfPage` báo lên container hoặc canvas có `data-pdf-painted="1"`. Canvas
+  chưa paint có rect mặc định 300×150 và từng làm replay vẽ slide bé tí.
 - Không ghi sample khi presentation/layout chưa sẵn sàng.
 - Không ghi sample khi display guard đang chặn.
 - Đổi slide/layout phải flush batch cũ trước.
@@ -168,6 +179,16 @@ AOI editor:
 - nút thùng rác xóa hẳn vùng; “Bỏ đánh dấu” giữ vùng để bật lại;
 - thay đổi tự lưu; đổi slide phải flush/không gửi nhầm context;
 - không có publish AOI riêng.
+
+Tab Trực quan hoá (replay):
+
+- chỉ vẽ vùng giao diện suy ra từ `view_layouts.elements` của đúng layout đang
+  xem; vùng không active chỉ còn viền, vùng đang nhìn mới tô nền, nhãn mặc
+  định chỉ hiện ở vùng đang nhìn;
+- layout do bundle cũ ghi không có `elements` → `hasUiSnapshot=false`, UI hiện
+  ghi chú "Không có snapshot vùng giao diện" thay vì vẽ vùng suy diễn;
+- AOI UI legacy dạng rect tuyệt đối (không `selector`/`anchor`) bị bỏ; xoá
+  hẳn bằng `scripts/prune_legacy_ui_aois.py`.
 
 ## Chatbot
 

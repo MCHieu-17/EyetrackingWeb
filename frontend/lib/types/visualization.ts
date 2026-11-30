@@ -40,6 +40,10 @@ export interface ReplayLayout {
   slideRect: Partial<ReplayTransformRect>;
   capturedAt: string;
   uiRegions: ReplayUiRegion[];
+  /** `slideRect` không khớp khung slide đã đo (ví dụ canvas chưa paint). */
+  layoutSuspicious: boolean;
+  /** Layout có snapshot `[data-aoi]`; bundle cũ gửi rỗng. */
+  hasUiSnapshot: boolean;
 }
 
 interface ReplayViewport {

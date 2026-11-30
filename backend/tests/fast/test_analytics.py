@@ -87,7 +87,15 @@ async def test_replay_samples_and_gaze(client_factory):
     assert view["analysisStatus"] == "ready"
     assert view["analysisVersion"] == "gaze-metrics-v8"
     assert len(view["layouts"]) == 1
-    assert view["layouts"][0]["slideRect"]["width"] == 0.8
+    layout = view["layouts"][0]
+    assert layout["slideRect"]["width"] == 0.8
+    # Replay chỉ vẽ vùng giao diện có bằng chứng trong snapshot `elements` của
+    # chính layout đó, không suy diễn từ geometry tĩnh.
+    assert layout["hasUiSnapshot"] is True
+    assert [region["code"] for region in layout["uiRegions"]] == ["header"]
+    assert layout["uiRegions"][0]["rects"] == [
+        {"xMin": 0.9, "yMin": 0.9, "xMax": 1.0, "yMax": 1.0}
+    ]
     assert [item["analysisLabel"] for item in view["slideAois"]]
     assert view["aoiStats"]
     assert isinstance(body["uiAois"], list)

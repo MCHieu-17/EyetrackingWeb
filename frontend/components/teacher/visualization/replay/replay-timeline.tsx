@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { memo, type ReactNode } from "react";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import type { ReplayView } from "@/lib/types/visualization";
@@ -78,7 +78,7 @@ function TimelineBadge({
   );
 }
 
-export function ReplayTimeline({
+export const ReplayTimeline = memo(function ReplayTimeline({
   views,
   currentIndex,
   onSelect,
@@ -200,4 +200,4 @@ export function ReplayTimeline({
       </div>
     </div>
   );
-}
+});

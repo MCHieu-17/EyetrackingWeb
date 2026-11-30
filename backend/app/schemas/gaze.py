@@ -1,9 +1,27 @@
 from datetime import datetime
+from typing import Any
 from uuid import UUID
 
-from pydantic import AliasChoices, Field
+from pydantic import (
+    AliasChoices,
+    ConfigDict,
+    Field,
+    field_validator,
+    model_validator,
+)
 
 from app.schemas.common import CamelModel
+
+# Dung sai khi kiểm tra vùng ảnh nằm trong viewport. `getBoundingClientRect`
+# có thể trả số âm nhẹ khi slide bị cuộn lệch hoặc do làm tròn DPR.
+TRANSFORM_TOLERANCE = 0.02
+
+
+def _blank_transform_to_none(value: Any) -> Any:
+    """Bundle cũ gửi `{}` khi chưa đo được ảnh: coi như không có transform."""
+    if isinstance(value, dict) and not value:
+        return None
+    return value
 
 
 class LearningSessionCreateIn(CamelModel):
@@ -73,6 +91,8 @@ class PresentationOut(CamelModel):
 
 
 class LayoutRectIn(CamelModel):
+    model_config = ConfigDict(allow_inf_nan=False)
+
     # Chấp nhận cả payload mới (`code`) và payload cũ (`semanticCode`).
     code: str = Field(
         min_length=1,
@@ -86,6 +106,31 @@ class LayoutRectIn(CamelModel):
     y_max: float
 
 
+class ImageTransformIn(CamelModel):
+    """Vùng ảnh PDF đã vẽ, chuẩn hoá theo viewport (client đo).
+
+    Chỉ nhận rect hữu hạn, dương và nằm trong viewport; rect sai hệ toạ độ
+    hoặc canvas chưa paint (ví dụ 300×150 mặc định) bị từ chối thay vì lưu.
+    """
+
+    model_config = ConfigDict(allow_inf_nan=False)
+
+    left: float
+    top: float
+    width: float = Field(gt=0)
+    height: float = Field(gt=0)
+
+    @model_validator(mode="after")
+    def _inside_viewport(self) -> "ImageTransformIn":
+        if self.left < -TRANSFORM_TOLERANCE or self.top < -TRANSFORM_TOLERANCE:
+            raise ValueError("imageTransform nằm ngoài viewport")
+        if self.left + self.width > 1 + TRANSFORM_TOLERANCE:
+            raise ValueError("imageTransform tràn ngang viewport")
+        if self.top + self.height > 1 + TRANSFORM_TOLERANCE:
+            raise ValueError("imageTransform tràn dọc viewport")
+        return self
+
+
 class LayoutCreateIn(CamelModel):
     sequence_no: int = Field(ge=0)
     layout_generation: int = Field(ge=0)
@@ -93,8 +138,13 @@ class LayoutCreateIn(CamelModel):
     coordinate_space: str | None = Field(
         default=None, pattern="^(current-v1|original-v1)$"
     )
-    image_transform: dict = Field(default_factory=dict)
+    image_transform: ImageTransformIn | None = None
     rects: list[LayoutRectIn] = Field(default_factory=list)
+
+    @field_validator("image_transform", mode="before")
+    @classmethod
+    def _blank_transform(cls, value: Any) -> Any:
+        return _blank_transform_to_none(value)
 
 
 class LayoutOut(CamelModel):
@@ -113,12 +163,29 @@ class GazeSampleBatchIn(CamelModel):
     quality_flags: dict = Field(default_factory=dict)
 
 
+class GazeBatchLayoutIn(CamelModel):
+    """Layout ghi kèm batch gaze (client cấp id) để không cần round-trip riêng."""
+
+    id: UUID
+    layout_no: int = Field(ge=0)
+    image_transform: ImageTransformIn | None = None
+    rects: list[LayoutRectIn] = Field(default_factory=list)
+
+    @field_validator("image_transform", mode="before")
+    @classmethod
+    def _blank_transform(cls, value: Any) -> Any:
+        return _blank_transform_to_none(value)
+
+
 class GazeBatchCreateIn(CamelModel):
     batch_id: UUID
     presentation_id: str
     layout_id: str | None = None
     sequence_start: int = Field(ge=0)
     sequence_end: int = Field(ge=0)
+    # Layout mới dùng bởi batch này. Backend upsert trong cùng transaction với
+    # sample để mẫu đầu tiên đã trỏ đúng layout, không phải chờ POST /layouts.
+    layouts: list[GazeBatchLayoutIn] = Field(default_factory=list, max_length=8)
     samples: list[GazeSampleBatchIn] = Field(min_length=1, max_length=2000)
 
 

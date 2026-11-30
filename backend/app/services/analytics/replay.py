@@ -42,6 +42,7 @@ from app.schemas.analytics import (
     VisitSummaryOut,
 )
 from app.services import aoi_regions, media_storage, metrics
+from app.services.layout_guard import transform_suspicious
 
 _SLIDE_NO_LABEL_NAME = "Slide chưa đánh dấu"
 _UI_NO_LABEL_NAME = "Ngoài vùng giao diện"
@@ -366,13 +367,20 @@ async def visit_replay(
 
         layout_out: list[ReplayLayoutOut] = []
         for layout in layouts_by_view.get(content_view.id, []):
-            regions = aoi_regions.ui_regions(ui_aois, layout.elements or [])
+            elements = layout.elements or []
+            regions = aoi_regions.ui_regions(ui_aois, elements)
             layout_out.append(
                 ReplayLayoutOut(
                     id=layout.id,
                     layout_no=layout.layout_no,
                     slide_rect=layout.slide_rect or {},
                     captured_at=layout.captured_at.isoformat(),
+                    layout_suspicious=transform_suspicious(
+                        layout.slide_rect,
+                        elements,
+                        has_slide=slide is not None,
+                    ),
+                    has_ui_snapshot=bool(elements),
                     ui_regions=[
                         ReplayUiRegionOut(
                             code=item["code"],

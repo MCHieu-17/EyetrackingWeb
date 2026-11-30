@@ -103,8 +103,8 @@ case khi hành vi cố ý thay đổi.
 
 | Khu vực | Vị trí | Số case | Lệnh |
 |---|---|---|---|
-| Backend | `backend/tests/fast/` | 92 fast | `./scripts/test_backend.sh` |
-| Gaze | `services/gaze/tests/fast/` | 50 fast | `./scripts/test_gaze.sh fast` |
+| Backend | `backend/tests/fast/` | 102 fast | `./scripts/test_backend.sh` |
+| Gaze | `services/gaze/tests/fast/` | 61 fast | `./scripts/test_gaze.sh fast` |
 | Gaze smoke | `services/gaze/tests/smoke/` | 1 | `./scripts/test_gaze.sh smoke` |
 | Chatbot | `services/chatbot/tests/fast/` | 31 fast | `./scripts/test_chatbot.sh fast` |
 | Chatbot RAG smoke | `services/chatbot/tests/smoke/` | 1 | `./scripts/test_chatbot.sh smoke` |
@@ -158,6 +158,40 @@ Reset/backup:
 `docker compose down -v` để reset (mất DB, media, weights, Redis). `reset_gaze_data.sh`
 chỉ xoá lịch sử gaze (`course_visits` cascade) và job analyze đang chờ, giữ
 nội dung khoá học/AOI/người dùng.
+
+Sửa `slide_rect` đã ghi sai (canvas PDF chưa paint) trên dữ liệu cũ:
+
+```bash
+# dry-run: chỉ in bảng trước/sau
+docker compose run --rm --user root -v "$PWD/scripts:/scripts:ro" \
+  backend python /scripts/repair_view_layouts.py
+# áp dụng + enqueue analyze_lesson cho bài bị ảnh hưởng
+docker compose run --rm --user root -v "$PWD/scripts:/scripts:ro" \
+  backend python /scripts/repair_view_layouts.py --apply --confirm-repair-layouts
+```
+
+Script dựng lại vùng ảnh từ khung `slide` trong `elements` + kích thước trang
+PDF gốc (pypdf); chỉ đụng layout bị `layout_guard.transform_suspicious` gắn cờ
+và không xoá gaze thô. `--apply` đánh dấu các `content_views` liên quan là
+`pending` rồi enqueue `analyze_lesson` (view `ready` sẽ bị job bỏ qua nếu không
+đánh dấu). Layout đã sửa ở lần chạy trước nhưng chưa phân tích lại thì dùng
+`--reanalyze-view <view-id>` (lặp lại được).
+
+Xoá AOI UI legacy có rect tuyệt đối (không `selector`/`anchor`, nguồn khung
+"ma" `pdf`/`sidebar`/`topbar` trong replay):
+
+```bash
+docker compose run --rm --no-deps --user root \
+  -v "$PWD/scripts:/scripts:ro" --entrypoint python backend \
+  /scripts/prune_legacy_ui_aois.py                      # dry-run
+docker compose run --rm --no-deps --user root \
+  -v "$PWD/scripts:/scripts:ro" --entrypoint python backend \
+  /scripts/prune_legacy_ui_aois.py --apply --confirm-prune-ui-aois
+```
+
+Script chỉ xoá row UI AOI không phải container/`no_label`, đánh dấu `pending`
+đúng các content view có sample mang nhãn của chúng rồi enqueue
+`analyze_lesson`; không đụng gaze thô, slide AOI hay layout.
 
 ### 2.3 Áp dụng biến môi trường
 
@@ -360,6 +394,17 @@ toàn bộ sample của content_view
 - `view_layouts` chỉ lưu hệ toạ độ viewport hiện tại. Payload
   `coordinateSpace='original-v1'` bị từ chối `409`; không tái thêm
   `original_viewport_x/y`, `coordinate_space`, `visible_rect`.
+- `slide_rect` là vùng ảnh PDF **đã vẽ**, không phải khung `[data-aoi="slide"]`.
+  Client chỉ được lấy từ `data-pdf-width/height` (kích thước trang) hoặc canvas
+  có `data-pdf-painted="1"`; rect 300×150 mặc định của canvas chưa paint từng
+  làm replay vẽ slide bé tí và worker map sai. `backend/app/services/layout_guard.py`
+  là nguồn duy nhất cho heuristic + so hình học, dùng chung bởi ingest, replay
+  và `scripts/repair_view_layouts.py`:
+  - `slide_rect` rỗng/không hợp lệ, diện tích ảnh < 20% khung `slide`, tâm ảnh
+    ngoài khung (slack 10%) hoặc `width|height > 1.05` ⇒ `422`
+    `image_transform_mismatch` (bundle cũ gửi `{}` vẫn được chấp nhận).
+  - Cùng `layoutNo` nhưng hình học khác ⇒ `409` `layout_conflict`; hình học
+    giống hệt là retry idempotent và trả lại row cũ.
 
 ### 5.2 Hai loại thời lượng — đừng nhầm
 
@@ -379,12 +424,22 @@ toàn bộ sample của content_view
 ### 5.3 AOI UI và replay
 
 - `aois` UI dùng `ui_schema='reader-v1'`; `geometry` là `selector` hoặc
-  `anchor` + rect (container có thể rỗng; dữ liệu cũ có thể chứa rect trực
-  tiếp). `backend/app/services/aoi_regions.py` là nguồn duy nhất quy đổi
-  geometry UI, dùng chung bởi worker và replay.
-- `view_layouts.elements` là snapshot các phần tử `[data-aoi]`, gồm rect
-  normalized; `elements` có thể có nhiều instance cùng code.
-- Replay dùng đúng implementation đó để vùng AOI sáng khớp nhãn đã lưu.
+  `anchor` + rect (container có thể rỗng). Rect tuyệt đối (không selector/
+  anchor) là dữ liệu legacy không chứng minh được vùng có trên màn hình nên
+  **không** còn sinh rect/nhãn; xoá bằng `scripts/prune_legacy_ui_aois.py`.
+  `backend/app/services/aoi_regions.py` là nguồn duy nhất quy đổi geometry UI,
+  dùng chung bởi worker và replay; rect được kẹp về `[0,1]`, rect suy biến bị bỏ.
+- `view_layouts.elements` là snapshot các phần tử `[data-aoi]` **đang hiển
+  thị** tại thời điểm ghi (client bỏ phần tử ẩn/opacity thấp/bị khung cuộn
+  cắt), gồm rect normalized; `elements` có thể có nhiều instance cùng code.
+- Replay chỉ vẽ vùng giao diện suy ra từ `elements` của đúng layout đang xem.
+  Layout không có `elements` (bundle cũ) trả `hasUiSnapshot=false`; tab Trực
+  quan hoá hiện ghi chú thay vì vẽ vùng suy diễn. Vùng không active chỉ còn
+  viền, vùng đang nhìn mới tô nền, nhãn mặc định chỉ hiện ở vùng đang nhìn.
+- Replay trả `layoutSuspicious` cho layout có `slide_rect` không khớp khung
+  slide đã đo (dùng `layout_guard.transform_suspicious`). Tab Trực quan hoá
+  dựng PDF theo khung và hiện cảnh báo "Layout ghi không hợp lệ" thay vì vẽ
+  slide bé tí; nhãn AOI chỉ đúng lại sau khi phân tích lại dữ liệu.
 
 ### 5.4 Client gaze flow
 
@@ -397,14 +452,21 @@ toàn bộ sample của content_view
    `gaze_session_active`.
 1. WebSocket tới gaze service; frame được throttle theo `GAZE_FPS`.
 2. Frontend quy đổi toạ độ calibration → viewport hiện tại, gửi batch
-   `POST /api/learning-sessions/{id}/gaze-batches`.
+   `POST /api/learning-sessions/{id}/gaze-batches`. Client cấp `id` (UUID) cho
+   layout và đính kèm `layouts` của layout mà batch dùng; backend upsert
+   `view_layouts` trong **cùng transaction** với sample. Không còn round-trip
+   `POST /presentations/{id}/layouts` trước khi ghi gaze, nên đổi bố cục
+   (mở/đóng chat, làm lại bài, resize) không tạo khoảng trống 0.5–1s.
 3. Backend ghi trực tiếp `gaze_samples`, unique
    `(content_view_id, client_batch_id, sequence)`; duplicate bị bỏ qua và trả
-   `duplicate > 0`.
+   `duplicate > 0`. `layoutId` không thuộc presentation, `layouts` có hình học
+   đáng ngờ (`422`) hoặc lỗi payload 4xx khác (trừ 408/425/429) làm client bỏ
+   batch thay vì retry vô hạn.
 4. Đóng session enqueue `analyze_lesson`; worker phân tích theo content view.
-5. Display guard phát hiện zoom/fullscreen và tạm dừng ghi; resize cửa sổ tạm
-   dừng để snapshot layout mới. Trình duyệt không chặn tuyệt đối F11/page
-   zoom — guard là best-effort, không được giả định đã chặn.
+5. Display guard phát hiện zoom/fullscreen và tạm dừng ghi. Resize/đổi bố cục
+   **không** tạm dừng ghi: buffer được flush ngay trước khi layout mới được
+   cấp nên sample đang giữ vẫn mang layout cũ. Trình duyệt không chặn tuyệt
+   đối F11/page zoom — guard là best-effort, không được giả định đã chặn.
 
 ## 6. Luồng giáo viên và học viên
 
@@ -441,8 +503,10 @@ toàn bộ sample của content_view
    `sequence_no = max + 1`, không dùng bộ đếm client.
 5. `enteredAt` bị kẹp trong `[now - 5 phút, now]`; request đến trễ hơn lượt
    mới nhất quá 250ms bị `409 stale_presentation`.
-6. Resize/mở chat/đổi layout: `POST /api/presentations/{id}/layouts`; mỗi
-   `layout_no` unique trong presentation.
+6. Resize/mở chat/đổi layout: reader đo DOM, tự cấp `view_layouts` (UUID
+   client + `layout_no` tăng dần) và đính kèm trong batch gaze đầu tiên dùng
+   layout đó; `POST /api/presentations/{id}/layouts` chỉ còn cho bundle cũ.
+   Mỗi `layout_no` unique trong presentation.
 7. Đóng session: `PATCH /api/learning-sessions/{id}`, đóng mọi view mở, enqueue
    `analyze_lesson`. Đóng ca: `PATCH /api/course-visits/{id}`.
 8. Tab Trực quan hoá hiển thị **tất cả** lượt xem; `includeShort=true` mặc
@@ -486,15 +550,15 @@ toàn bộ sample của content_view
 | `POST /api/course-visits`, `GET /api/course-visits/active`, `PATCH /api/course-visits/{id}` | Ca học |
 | `POST /api/learning-sessions`, `PATCH /api/learning-sessions/{id}` | Phiên học |
 | `POST /api/learning-sessions/{id}/presentations` | Tạo content view |
-| `POST /api/presentations/{id}/layouts` | Snapshot layout |
-| `POST /api/learning-sessions/{id}/gaze-batches` | Ghi gaze batch |
+| `POST /api/presentations/{id}/layouts` | Snapshot layout (chỉ còn cho bundle cũ); `422`/`409` khi hình học sai/xung đột |
+| `POST /api/learning-sessions/{id}/gaze-batches` | Ghi gaze batch; upsert `layouts` client cấp id cùng transaction |
 | `POST /api/courses/{courseId}/gaze-token` | Cấp token ngắn hạn cho `/gaze/*` (student + enrollment active) |
 | `GET /api/aois?slideId=...` | AOI hiện hành của slide |
 | `GET /api/lessons/{id}/quiz`, `PATCH /teacher/lessons/{id}/quiz` | Quiz |
 | `PATCH /teacher/courses/{courseId}/chatbot` | Bật/ẩn trợ lý học tập cho cả khóa (`showChatbot`) |
 | `GET /teacher/courses/{courseId}/visits` | Tất cả ca của khoá |
 | `GET /teacher/visits/{visitId}/gaze` | Gaze/AOI của ca |
-| `GET /teacher/visits/{visitId}/replay` | Layout + AOI + thống kê replay |
+| `GET /teacher/visits/{visitId}/replay` | Layout (kèm `layoutSuspicious`) + AOI + thống kê replay |
 | `GET /teacher/visits/{visitId}/samples?contentViewId=...` | Sample keyset |
 | `POST /teacher/courses/{courseId}/analytics/aoi-summary` | Tổng hợp AOI |
 | `POST /teacher/courses/{courseId}/analytics/heatmap` | Heatmap 24×24 |

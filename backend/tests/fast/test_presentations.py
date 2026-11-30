@@ -238,7 +238,15 @@ async def test_layout_create_deduplicate_and_coordinate_space(client):
     assert foreign.status_code == 404
 
 
-async def _batch(client, session_id, presentation_id, *, batch_id=None, samples=None):
+async def _batch(
+    client,
+    session_id,
+    presentation_id,
+    *,
+    batch_id=None,
+    samples=None,
+    **extra,
+):
     batch_id = batch_id or str(uuid.uuid4())
     samples = samples or [
         {
@@ -250,16 +258,167 @@ async def _batch(client, session_id, presentation_id, *, batch_id=None, samples=
             "qualityFlags": {},
         }
     ]
+    payload = {
+        "batchId": batch_id,
+        "presentationId": presentation_id,
+        "sequenceStart": min(item["sequence"] for item in samples),
+        "sequenceEnd": max(item["sequence"] for item in samples),
+        "samples": samples,
+    }
+    payload.update(extra)
     return await client.post(
         f"/api/learning-sessions/{session_id}/gaze-batches",
-        json={
-            "batchId": batch_id,
-            "presentationId": presentation_id,
-            "sequenceStart": min(item["sequence"] for item in samples),
-            "sequenceEnd": max(item["sequence"] for item in samples),
-            "samples": samples,
-        },
+        json=payload,
     )
+
+
+SLIDE_FRAME_RECT = {
+    "semanticCode": "slide",
+    "elementKey": "slide",
+    "xMin": 0.1,
+    "yMin": 0.1,
+    "xMax": 0.9,
+    "yMax": 0.9,
+}
+
+DEFAULT_IMAGE_TRANSFORM = {"left": 0.1, "top": 0.1, "width": 0.8, "height": 0.8}
+
+
+def _layout_payload(*, generation=1, image=None, rects=None):
+    return {
+        "sequenceNo": 0,
+        "layoutGeneration": generation,
+        "imageTransform": DEFAULT_IMAGE_TRANSFORM if image is None else image,
+        "rects": [SLIDE_FRAME_RECT] if rects is None else rects,
+    }
+
+
+async def test_layout_rejects_unpainted_canvas_rect(client):
+    """Rect 300×150 của canvas chưa paint từng bị ghi vào slide_rect."""
+    _, _, _, slide_id, session_id = await _session_fixture(client)
+    presentation = await _presentation(client, session_id, slide_id)
+    presentation_id = presentation.json()["id"]
+    response = await client.post(
+        f"/api/presentations/{presentation_id}/layouts",
+        json=_layout_payload(
+            image={"left": 0.473, "top": 0.437, "width": 0.234, "height": 0.188}
+        ),
+    )
+    assert response.status_code == 422, response.text
+    assert response.json()["detail"]["code"] == "image_transform_mismatch"
+    stored = await fetch_one(
+        "SELECT count(*) AS n FROM view_layouts WHERE content_view_id = :id",
+        {"id": presentation_id},
+    )
+    assert stored["n"] == 0
+
+
+async def test_layout_conflict_when_geometry_differs(client):
+    """Cùng layoutNo nhưng hình học khác là xung đột, không im lặng bỏ qua."""
+    _, _, _, slide_id, session_id = await _session_fixture(client)
+    presentation = await _presentation(client, session_id, slide_id)
+    presentation_id = presentation.json()["id"]
+    first = await client.post(
+        f"/api/presentations/{presentation_id}/layouts", json=_layout_payload()
+    )
+    assert first.status_code == 201, first.text
+
+    conflict = await client.post(
+        f"/api/presentations/{presentation_id}/layouts",
+        json=_layout_payload(rects=[{**SLIDE_FRAME_RECT, "xMax": 0.8, "yMax": 0.8}]),
+    )
+    assert conflict.status_code == 409, conflict.text
+    assert conflict.json()["detail"]["code"] == "layout_conflict"
+
+
+async def test_gaze_batch_creates_layout_inline(client):
+    """Layout client cấp id được ghi cùng transaction với batch gaze."""
+    _, _, _, slide_id, session_id = await _session_fixture(client)
+    presentation = await _presentation(client, session_id, slide_id)
+    presentation_id = presentation.json()["id"]
+    layout_id = str(uuid.uuid4())
+    layout = {
+        "id": layout_id,
+        "layoutNo": 1,
+        "imageTransform": DEFAULT_IMAGE_TRANSFORM,
+        "rects": [SLIDE_FRAME_RECT],
+    }
+    first = await _batch(
+        client,
+        session_id,
+        presentation_id,
+        batch_id=str(uuid.uuid4()),
+        layoutId=layout_id,
+        layouts=[layout],
+    )
+    assert first.status_code == 200, first.text
+    stored = await fetch_one(
+        "SELECT layout_no, slide_rect FROM view_layouts WHERE id = :id",
+        {"id": layout_id},
+    )
+    assert stored["layout_no"] == 1
+    assert stored["slide_rect"]["width"] == pytest.approx(0.8)
+    sample = await fetch_one(
+        "SELECT layout_id::text AS layout_id FROM gaze_samples "
+        "WHERE content_view_id = :id",
+        {"id": presentation_id},
+    )
+    assert sample["layout_id"] == layout_id
+
+    # Retry với đúng layout đó (batch khác) vẫn idempotent.
+    again = await _batch(
+        client,
+        session_id,
+        presentation_id,
+        batch_id=str(uuid.uuid4()),
+        layoutId=layout_id,
+        layouts=[layout],
+    )
+    assert again.status_code == 200, again.text
+    count = await fetch_one(
+        "SELECT count(*) AS n FROM view_layouts WHERE content_view_id = :id",
+        {"id": presentation_id},
+    )
+    assert count["n"] == 1
+
+
+async def test_gaze_batch_inline_layout_validation(client):
+    """Layout đáng ngờ bị từ chối; layout của presentation khác bị chặn."""
+    _, _, _, slide_id, session_id = await _session_fixture(client)
+    presentation = await _presentation(client, session_id, slide_id)
+    presentation_id = presentation.json()["id"]
+
+    suspicious = await _batch(
+        client,
+        session_id,
+        presentation_id,
+        batch_id=str(uuid.uuid4()),
+        layouts=[
+            {
+                "id": str(uuid.uuid4()),
+                "layoutNo": 1,
+                "imageTransform": {
+                    "left": 0.473,
+                    "top": 0.437,
+                    "width": 0.234,
+                    "height": 0.188,
+                },
+                "rects": [SLIDE_FRAME_RECT],
+            }
+        ],
+    )
+    assert suspicious.status_code == 422, suspicious.text
+    assert suspicious.json()["detail"]["code"] == "image_transform_mismatch"
+
+    foreign = await _batch(
+        client,
+        session_id,
+        presentation_id,
+        batch_id=str(uuid.uuid4()),
+        layoutId=str(uuid.uuid4()),
+    )
+    assert foreign.status_code == 400, foreign.text
+    assert foreign.json()["detail"]["code"] == "batch_conflict"
 
 
 async def test_gaze_batch_insert_and_duplicate(client):

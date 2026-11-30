@@ -105,12 +105,22 @@ Hai target Docker:
 3. Lượt xem ngắn hơn `CONTENT_VIEW_MIN_DWELL_MS` vẫn được trả về mặc định
    (`includeShort=true`), chỉ gắn cờ `counted=false`. `includeShort=false`
    dùng cho bộ lọc tùy chọn.
-4. Resize/mở chat tạo `view_layouts`.
+4. Reader tự cấp `view_layouts` phía client (UUID + `layout_no`) và đính kèm
+   `layouts` trong batch gaze đầu tiên dùng layout đó; `POST
+   /api/presentations/{id}/layouts` chỉ còn cho bundle cũ. `slide_rect` phải là
+   vùng ảnh PDF đã vẽ: lệch khỏi khung slide đã đo trả `422`
+   `image_transform_mismatch`, trùng `layoutNo` nhưng khác hình học trả `409`
+   `layout_conflict`.
 5. Frontend batch gaze vào `POST /api/learning-sessions/{id}/gaze-batches`.
+   Layout được upsert trong cùng transaction với sample nên đổi bố cục không
+   ngắt ghi gaze.
 6. Đóng phiên enqueue `analyze_lesson`.
 
 Gaze thô (`viewport_x/y`, `event_time`) là bất biến. `slide_x/y`, `aoi_label`,
-metrics là derived và có thể tính lại.
+metrics là derived và có thể tính lại. `view_layouts` cũ có `slide_rect` sai
+(canvas chưa paint) thì chạy `scripts/repair_view_layouts.py` (dry-run mặc
+định) để dựng lại từ khung `slide` + kích thước trang PDF và enqueue phân tích
+lại.
 
 ### Chatbot
 

@@ -44,6 +44,14 @@ def _grid(counts: list[tuple[int, int]], value: int) -> list[list[int]]:
     return grid
 
 
+# Layout mẫu cho E2E, cùng dạng với reader thật: khung slide 16:9 (960×540 px
+# trong viewport 1280×800) và trang PDF A4 dọc được fit bên trong. Rect mẫu cũ
+# (0.1/0.1/0.8/0.8 cho cả hai) sai tỷ lệ nên bị cờ `layoutSuspicious` và làm
+# replay hiển thị PDF sai cỡ.
+_SLIDE_FRAME = {"left": 0.125, "top": 0.1625, "width": 0.75, "height": 0.675}
+_PDF_IMAGE = {"left": 0.351, "top": 0.1625, "width": 0.2981, "height": 0.675}
+
+
 async def main(output: Path) -> None:
     conn = await asyncpg.connect(_dsn())
     try:
@@ -295,25 +303,23 @@ async def main(output: Path) -> None:
                     "VALUES ($1, $2, 0, $3::jsonb, $4::jsonb)",
                     layout_id,
                     view_id,
-                    json.dumps(
-                        {"left": 0.1, "top": 0.1, "width": 0.8, "height": 0.8}
-                    ),
+                    json.dumps(_PDF_IMAGE),
                     json.dumps(
                         [
                             {
                                 "code": "slide",
                                 "elementKey": "slide",
-                                "xMin": 0.1,
-                                "yMin": 0.1,
-                                "xMax": 0.9,
-                                "yMax": 0.9,
+                                "xMin": _SLIDE_FRAME["left"],
+                                "yMin": _SLIDE_FRAME["top"],
+                                "xMax": _SLIDE_FRAME["left"] + _SLIDE_FRAME["width"],
+                                "yMax": _SLIDE_FRAME["top"] + _SLIDE_FRAME["height"],
                             }
                         ]
                     ),
                 )
                 batch_id = uuid.uuid4()
                 for sequence in range(10):
-                    x = 0.2 + (sequence % 5) * 0.1
+                    x = 0.4 + (sequence % 5) * 0.05
                     y = 0.3 + (sequence // 5) * 0.1
                     await conn.execute(
                         "INSERT INTO gaze_samples "
@@ -331,8 +337,8 @@ async def main(output: Path) -> None:
                         + timedelta(milliseconds=100 * sequence),
                         x,
                         y,
-                        (x - 0.1) / 0.8,
-                        (y - 0.1) / 0.8,
+                        (x - _PDF_IMAGE["left"]) / _PDF_IMAGE["width"],
+                        (y - _PDF_IMAGE["top"]) / _PDF_IMAGE["height"],
                         "SLIDE_AOI_CONTENT"
                         if index == 0
                         else "SLIDE_NO_LABEL",

@@ -7,6 +7,13 @@ import { playbackDurationMs } from "./replay-geometry";
 const SPEEDS = [0.5, 1, 2, 4] as const;
 export type PlaybackSpeed = (typeof SPEEDS)[number];
 
+/**
+ * Nhịp cập nhật state của trình phát (~15 Hz, bằng nhịp sample gaze). Vẽ lại
+ * toàn bộ stage/sidebar ở 60 fps không thêm thông tin nhưng làm tab Trực quan
+ * hoá giật khi ca học dài.
+ */
+const SAMPLE_UPDATE_MS = 66;
+
 function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
 }
@@ -33,6 +40,7 @@ export function useReplayPlayer(views: ReplayView[]) {
     if (!playing || duration <= 0) return;
     let frame = 0;
     let last = performance.now();
+    let lastEmit = last;
 
     const tick = (now: number) => {
       const delta = now - last;
@@ -42,9 +50,9 @@ export function useReplayPlayer(views: ReplayView[]) {
         timeRef.current + delta * speedRef.current,
       );
       timeRef.current = next;
-      setTimeMsState(next);
 
       if (next >= duration) {
+        setTimeMsState(next);
         if (autoAdvance && index < views.length - 1) {
           timeRef.current = 0;
           setIndex(index + 1);
@@ -53,6 +61,10 @@ export function useReplayPlayer(views: ReplayView[]) {
           setPlaying(false);
         }
         return;
+      }
+      if (now - lastEmit >= SAMPLE_UPDATE_MS) {
+        lastEmit = now;
+        setTimeMsState(next);
       }
       frame = requestAnimationFrame(tick);
     };

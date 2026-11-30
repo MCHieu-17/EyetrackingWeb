@@ -7,13 +7,13 @@ from sqlalchemy import (
     BigInteger,
     DateTime,
     Text,
-    and_,
     bindparam,
     func,
     select,
     text,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -26,12 +26,14 @@ from app.models.gaze import ContentView, LearningSession, ViewLayout
 from app.schemas.gaze import (
     GazeBatchAckOut,
     GazeBatchCreateIn,
+    GazeBatchLayoutIn,
     LayoutCreateIn,
     LayoutOut,
     PresentationCreateIn,
     PresentationOut,
 )
 from app.services.gaze_views import close_open_views
+from app.services.layout_guard import layouts_equal, transform_suspicious
 
 router = APIRouter(tags=["gaze-ingest"])
 
@@ -109,6 +111,67 @@ def _parse_time(value: str) -> datetime:
     if parsed.tzinfo is None:
         parsed = parsed.replace(tzinfo=timezone.utc)
     return parsed
+
+
+def _transform_dict(transform) -> dict:
+    return transform.model_dump(by_alias=True) if transform is not None else {}
+
+
+def _rects_payload(rects) -> list[dict]:
+    return [rect.model_dump(by_alias=True) for rect in rects]
+
+
+def _guard_transform(image: dict, elements: list[dict], *, has_slide: bool) -> None:
+    """Từ chối vùng ảnh không khớp khung slide đã đo cùng lúc.
+
+    Chốt chặn cho lỗi canvas chưa paint: client từng gửi 300×150 mặc định,
+    làm replay vẽ slide bé tí và worker map gaze sai vĩnh viễn.
+    """
+    if not image:
+        return
+    if transform_suspicious(image, elements, has_slide=has_slide):
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail={
+                "code": "image_transform_mismatch",
+                "message": "Vùng ảnh PDF không khớp khung slide; hãy đo lại layout",
+            },
+        )
+
+
+async def _upsert_batch_layouts(
+    db: AsyncSession,
+    view_id: UUID,
+    layouts: list[GazeBatchLayoutIn],
+    *,
+    has_slide: bool,
+) -> None:
+    """Ghi layout do client cấp id cùng transaction với batch gaze.
+
+    Idempotent theo `id` và bỏ qua khi `(content_view_id, layout_no)` đã tồn
+    tại (request lặp sau lỗi mạng). Nếu layout_no bị chiếm bởi row khác thì
+    bước kiểm tra `layout_id` ngay sau đó sẽ trả lỗi, tránh gắn sample vào
+    hình học sai.
+    """
+    now = _now()
+    values: list[dict] = []
+    for item in layouts:
+        image = _transform_dict(item.image_transform)
+        elements = _rects_payload(item.rects)
+        _guard_transform(image, elements, has_slide=has_slide)
+        values.append(
+            {
+                "id": item.id,
+                "content_view_id": view_id,
+                "layout_no": item.layout_no,
+                "slide_rect": image,
+                "elements": elements,
+                "captured_at": now,
+            }
+        )
+    if not values:
+        return
+    await db.execute(pg_insert(ViewLayout).values(values).on_conflict_do_nothing())
 
 
 async def _session_for_user(
@@ -412,6 +475,10 @@ async def create_layout(
             detail="Frontend cũ đang gửi layout original-v1; hãy tải lại trang",
         )
 
+    image = _transform_dict(body.image_transform)
+    elements = _rects_payload(body.rects)
+    _guard_transform(image, elements, has_slide=view.slide_id is not None)
+
     existing = (
         await db.execute(
             select(ViewLayout).where(
@@ -421,6 +488,19 @@ async def create_layout(
         )
     ).scalar_one_or_none()
     if existing is not None:
+        # Retry idempotent khi hình học y hệt; khác hình học là xung đột thật
+        # (client đã tăng generation nhưng gửi nhầm số) — báo lỗi thay vì bỏ
+        # qua im lặng và để sample gắn nhầm geometry cũ.
+        if not layouts_equal(
+            existing.slide_rect, existing.elements, image, elements
+        ):
+            raise HTTPException(
+                status.HTTP_409_CONFLICT,
+                detail={
+                    "code": "layout_conflict",
+                    "message": "layoutNo đã tồn tại với hình học khác",
+                },
+            )
         return LayoutOut(
             id=existing.id,
             presentation_id=existing.content_view_id,
@@ -431,12 +511,22 @@ async def create_layout(
     layout = ViewLayout(
         content_view_id=view.id,
         layout_no=body.layout_generation,
-        slide_rect=body.image_transform or {},
-        elements=[rect.model_dump(by_alias=True) for rect in body.rects],
+        slide_rect=image,
+        elements=elements,
         captured_at=_now(),
     )
     db.add(layout)
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            detail={
+                "code": "layout_conflict",
+                "message": "layoutNo vừa được ghi bởi request khác",
+            },
+        ) from None
     await db.refresh(layout)
     return LayoutOut(
         id=layout.id,
@@ -456,7 +546,7 @@ async def ingest_gaze_batch(
     user: User = Depends(require_roles("student")),
     db: AsyncSession = Depends(get_db),
 ):
-    # Một round trip: session + quyền sở hữu + view + layout (nếu có).
+    # Một round trip: session + quyền sở hữu + view.
     stmt = (
         select(
             LearningSession.id,
@@ -465,19 +555,12 @@ async def ingest_gaze_batch(
             Enrollment.student_id,
             ContentView.id.label("view_id"),
             ContentView.session_id.label("view_session_id"),
+            ContentView.slide_id.label("view_slide_id"),
         )
         .join(Enrollment, Enrollment.id == LearningSession.enrollment_id)
         .outerjoin(ContentView, ContentView.id == body.presentation_id)
         .where(LearningSession.id == session_id)
     )
-    if body.layout_id is not None:
-        stmt = stmt.add_columns(ViewLayout.id.label("layout_id")).outerjoin(
-            ViewLayout,
-            and_(
-                ViewLayout.id == body.layout_id,
-                ViewLayout.content_view_id == ContentView.id,
-            ),
-        )
     row = (await db.execute(stmt)).first()
     if row is None:
         raise HTTPException(
@@ -492,12 +575,34 @@ async def ingest_gaze_batch(
             status.HTTP_400_BAD_REQUEST,
             detail={"code": "batch_conflict", "message": "Presentation không thuộc phiên"},
         )
-    if body.layout_id is not None and row.layout_id is None:
-        raise HTTPException(
-            status.HTTP_400_BAD_REQUEST,
-            detail={"code": "batch_conflict", "message": "Layout không thuộc presentation"},
-        )
     view_id = row.view_id
+
+    # Layout mới được ghi cùng batch: mẫu đầu tiên đã trỏ đúng layout nên
+    # client không cần round-trip POST /layouts trước khi ghi gaze.
+    if body.layouts:
+        await _upsert_batch_layouts(
+            db,
+            view_id,
+            body.layouts,
+            has_slide=row.view_slide_id is not None,
+        )
+    if body.layout_id is not None:
+        owned_layout = (
+            await db.execute(
+                select(ViewLayout.id).where(
+                    ViewLayout.id == body.layout_id,
+                    ViewLayout.content_view_id == view_id,
+                )
+            )
+        ).scalar_one_or_none()
+        if owned_layout is None:
+            raise HTTPException(
+                status.HTTP_400_BAD_REQUEST,
+                detail={
+                    "code": "batch_conflict",
+                    "message": "Layout không thuộc presentation",
+                },
+            )
 
     last_sequence = -1
     sequences: list[int] = []

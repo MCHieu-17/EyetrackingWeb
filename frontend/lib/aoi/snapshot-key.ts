@@ -5,6 +5,8 @@ export interface AoiSnapshotKeyInput {
   viewportHeight: number;
   layoutKey?: string | null;
   rectsKey: string;
+  /** Vùng ảnh PDF đã chuẩn hoá; đổi ảnh cũng là đổi layout. */
+  imageKey?: string | null;
 }
 
 /**
@@ -18,6 +20,7 @@ export function aoiSnapshotCacheKey({
   viewportHeight,
   layoutKey,
   rectsKey,
+  imageKey,
 }: AoiSnapshotKeyInput): string {
   return [
     sessionId,
@@ -25,5 +28,6 @@ export function aoiSnapshotCacheKey({
     `${viewportWidth}x${viewportHeight}`,
     layoutKey ?? "",
     rectsKey,
+    imageKey ?? "",
   ].join("|");
 }

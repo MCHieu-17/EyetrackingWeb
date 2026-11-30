@@ -1,3 +1,4 @@
+import { fittedImageTransform } from "@/lib/aoi/image-transform";
 import type {
   ReplayLayout,
   ReplayRect,
@@ -58,6 +59,53 @@ export function slideRectToStage(layout: ReplayLayout | null): StageRect | null 
     top: numberValue(source.top, 0),
     width,
     height,
+  };
+}
+
+/** Khung `[data-aoi="slide"]` đã đo cùng layout (vùng giao diện `slide`). */
+export function slideFrameToStage(
+  layout: ReplayLayout | null,
+): StageRect | null {
+  if (!layout) return null;
+  for (const region of layout.uiRegions) {
+    if (region.code !== "slide") continue;
+    for (const rect of region.rects) {
+      const stageRect = rectToStage(rect);
+      if (stageRect) return stageRect;
+    }
+  }
+  return null;
+}
+
+/**
+ * Vùng ảnh PDF fit trong khung theo đúng công thức `PdfPage`/`fittedImageTransform`.
+ * Dùng khi `slide_rect` đã ghi không đáng tin (ví dụ canvas 300×150 lúc chưa
+ * paint) để replay vẫn vẽ slide đúng cỡ thay vì bé tí.
+ */
+export function fittedStageRect(
+  frame: StageRect,
+  pageWidth: number,
+  pageHeight: number,
+): StageRect | null {
+  if (!(pageWidth > 0) || !(pageHeight > 0)) return null;
+  const fitted = fittedImageTransform(
+    {
+      left: frame.left,
+      top: frame.top,
+      width: frame.width,
+      height: frame.height,
+    },
+    pageWidth,
+    pageHeight,
+    1,
+    1,
+  );
+  if (!fitted) return null;
+  return {
+    left: fitted.left,
+    top: fitted.top,
+    width: fitted.width,
+    height: fitted.height,
   };
 }
 

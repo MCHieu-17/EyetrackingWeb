@@ -1,4 +1,5 @@
 import { apiFetch } from "./client";
+import type { AoiRect } from "./aoi";
 import type { EnrolledCourse, CourseOutline, Slide } from "@/lib/types/domain";
 
 interface LearningSession {
@@ -61,12 +62,31 @@ export interface GazeSample {
   qualityFlags?: Record<string, unknown>;
 }
 
+/**
+ * Hình học layout đi kèm batch gaze. Client cấp `id` (UUID) và `layoutNo` để
+ * backend ghi `view_layouts` ngay trong transaction với sample, nhờ vậy không
+ * phải chờ `POST /presentations/{id}/layouts` và không có khoảng trống ghi.
+ */
+export interface GazeBatchLayout {
+  id: string;
+  layoutNo: number;
+  imageTransform?: {
+    left: number;
+    top: number;
+    width: number;
+    height: number;
+  } | null;
+  rects: AoiRect[];
+}
+
 export interface GazeBatchInput {
   batchId: string;
   presentationId: string;
   layoutId?: string | null;
   sequenceStart: number;
   sequenceEnd: number;
+  /** Layout mới dùng bởi batch này (idempotent theo `id`). */
+  layouts?: GazeBatchLayout[];
   samples: GazeSample[];
 }
 

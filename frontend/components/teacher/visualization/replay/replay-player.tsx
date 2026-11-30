@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,7 @@ import { Icon } from "@/components/ui/icon";
 import { Switch } from "@/components/ui/switch";
 import { useReplaySamples } from "@/hooks/use-visualization";
 import { rebuildAoiHits } from "@/lib/api/aoi";
+import { fetchVisitReplay } from "@/lib/api/visualization";
 import { queryKeys } from "@/lib/query-keys";
 import type { VisitReplay } from "@/lib/types/visualization";
 import { ReplayControls } from "./replay-controls";
@@ -24,6 +25,12 @@ import {
   viewDwellMs,
 } from "./replay-geometry";
 import { useReplayPlayer } from "./use-replay-player";
+
+/** Nạp trước 10s mẫu quanh vị trí phát để chấm gaze không bị hụt. */
+const SAMPLE_PREFETCH_MS = 10_000;
+/** Chờ worker phân tích lại tối đa 30s rồi làm mới dữ liệu. */
+const REBUILD_POLL_TIMEOUT_MS = 30_000;
+const REBUILD_POLL_INTERVAL_MS = 1_000;
 
 export function ReplayPlayer({
   courseId,
@@ -48,7 +55,8 @@ export function ReplayPlayer({
   const player = useReplayPlayer(views);
   const [rebuilding, setRebuilding] = useState(false);
   const [showAllAois, setShowAllAois] = useState(true);
-  const [showLabels, setShowLabels] = useState(true);
+  // Nhãn mặc định chỉ hiện ở vùng đang nhìn/ghim; bật nút mới hiện mọi vùng.
+  const [showLabels, setShowLabels] = useState(false);
   const [showTrail, setShowTrail] = useState(false);
   const [pinned, setPinned] = useState<{
     viewId: string;
@@ -58,29 +66,42 @@ export function ReplayPlayer({
   const currentView = player.currentView;
   const pinnedLabel =
     pinned && pinned.viewId === currentView?.contentViewId ? pinned.label : null;
-  const setPinnedLabel = (label: string | null) => {
-    setPinned(
-      label && currentView
-        ? { viewId: currentView.contentViewId, label }
-        : null,
-    );
-  };
+  const setPinnedLabel = useCallback(
+    (label: string | null) => {
+      setPinned(
+        label && currentView
+          ? { viewId: currentView.contentViewId, label }
+          : null,
+      );
+    },
+    [currentView],
+  );
   const samplesQuery = useReplaySamples(
     replay.visit.visitId,
     currentView?.contentViewId ?? null,
   );
 
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = samplesQuery;
-  useEffect(() => {
-    if (hasNextPage && !isFetchingNextPage) {
-      void fetchNextPage();
-    }
-  }, [fetchNextPage, hasNextPage, isFetchingNextPage]);
-
   const samples = useMemo(
     () => samplesQuery.data?.pages.flatMap((page) => page.samples) ?? [],
     [samplesQuery.data],
   );
+  // Chỉ nạp trước một cửa sổ quanh vị trí phát thay vì tải hết ca học (có ca
+  // tới hàng chục nghìn mẫu). Tua xa hơn vùng đã nạp sẽ tự kéo trang tiếp.
+  const loadedUntilMs =
+    samples.length > 0 ? samples[samples.length - 1].offsetMs : -1;
+  useEffect(() => {
+    if (!hasNextPage || isFetchingNextPage) return;
+    if (player.timeMs + SAMPLE_PREFETCH_MS < loadedUntilMs) return;
+    void fetchNextPage();
+  }, [
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+    loadedUntilMs,
+    player.timeMs,
+  ]);
+
   const currentSample = findSampleAt(samples, player.timeMs);
 
   const playerRef = useRef(player);
@@ -129,21 +150,40 @@ export function ReplayPlayer({
 
   const rebuild = async () => {
     if (!currentView) return;
+    const viewId = currentView.contentViewId;
     setRebuilding(true);
     try {
       await rebuildAoiHits({ courseId, lessonId: currentView.lessonId });
-      window.setTimeout(() => {
-        void queryClient.invalidateQueries({
+      // Worker phân tích lại bất đồng bộ: poll trạng thái thay vì chờ cứng 4s.
+      const deadline = Date.now() + REBUILD_POLL_TIMEOUT_MS;
+      for (;;) {
+        const fresh = await queryClient.fetchQuery({
           queryKey: queryKeys.visualization.visitReplay(replay.visit.visitId),
+          queryFn: () => fetchVisitReplay(replay.visit.visitId),
+          staleTime: 0,
         });
-        // Sample chứa aoiLabel/slideX/Y đã được worker tính lại; không xóa
-        // cache này thì chấm gaze vẫn mang nhãn AOI cũ.
-        void queryClient.invalidateQueries({
-          queryKey: queryKeys.visualization.replaySamplesRoot(
-            replay.visit.visitId,
-          ),
-        });
-      }, 4000);
+        const target = fresh.views.find(
+          (item) => item.contentViewId === viewId,
+        );
+        if (
+          !target ||
+          (target.analysisStatus !== "pending" &&
+            target.analysisStatus !== "running")
+        ) {
+          break;
+        }
+        if (Date.now() >= deadline) break;
+        await new Promise<void>((resolve) =>
+          window.setTimeout(resolve, REBUILD_POLL_INTERVAL_MS),
+        );
+      }
+      // Sample chứa aoiLabel/slideX/Y đã được worker tính lại; không xóa
+      // cache này thì chấm gaze vẫn mang nhãn AOI cũ.
+      await queryClient.invalidateQueries({
+        queryKey: queryKeys.visualization.replaySamplesRoot(
+          replay.visit.visitId,
+        ),
+      });
     } catch {
       // Lỗi mạng được phản ánh khi người dùng làm mới ca học.
     } finally {

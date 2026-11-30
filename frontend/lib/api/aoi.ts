@@ -57,13 +57,6 @@ export interface AoiRect {
   yMax: number;
 }
 
-export interface AoiLayoutSnapshot {
-  id: string;
-  presentationId: string;
-  layoutGeneration: number;
-  capturedAt: string;
-}
-
 interface ContentPresentation {
   id: string;
   sessionId: string;
@@ -137,21 +130,6 @@ export function createPresentation(
 ): Promise<ContentPresentation> {
   return apiFetch<ContentPresentation>(
     `/api/learning-sessions/${sessionId}/presentations`,
-    { method: "POST", body: input },
-  );
-}
-
-export function createPresentationLayout(
-  presentationId: string,
-  input: {
-    sequenceNo: number;
-    layoutGeneration: number;
-    imageTransform?: Record<string, unknown>;
-    rects: AoiRect[];
-  },
-): Promise<AoiLayoutSnapshot> {
-  return apiFetch<AoiLayoutSnapshot>(
-    `/api/presentations/${presentationId}/layouts`,
     { method: "POST", body: input },
   );
 }

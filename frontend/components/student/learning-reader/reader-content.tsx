@@ -29,6 +29,7 @@ import {
 } from "@/lib/api/student";
 import { flushGazeQueue, queueGazeBatch } from "@/lib/gaze-sender";
 import { createPresentation } from "@/lib/api/aoi";
+import { layoutDefinition } from "@/lib/aoi/layout-registry";
 import {
   isFrameForActiveContext,
   isValidGazeSequence,
@@ -122,7 +123,6 @@ export function ReaderContent({ courseId }: { courseId: string }) {
   const sessionsRef = useRef<Record<string, string>>({});
   const aoiSnapshotIdRef = useRef<string | null>(null);
   const aoiReadyRef = useRef(false);
-  const layoutKeyRef = useRef("reader");
   const [presentationId, setPresentationId] = useState<string | null>(null);
   const presentationIdRef = useRef<string | null>(null);
   const activePresentationKeyRef = useRef<string | null>(null);
@@ -230,12 +230,16 @@ export function ReaderContent({ courseId }: { courseId: string }) {
       gazeBufferLessonRef.current = null;
       gazeBatchOwnerRef.current = null;
       const sequences = buf.map((sample) => sample.sequence);
+      // Đính kèm định nghĩa layout mà sample dùng: backend ghi
+      // `view_layouts` cùng transaction nên mẫu đầu tiên đã trỏ đúng hình học.
+      const layout = layoutDefinition(layoutId);
       const input: GazeBatchInput = {
         batchId: globalThis.crypto?.randomUUID?.() ?? `batch-${Date.now()}`,
         presentationId: presentation,
         layoutId,
         sequenceStart: Math.min(...sequences),
         sequenceEnd: Math.max(...sequences),
+        layouts: layout ? [layout] : undefined,
         samples: buf,
       };
       return queueGazeBatch(sid, input, keepalive).catch(() => {});
@@ -379,6 +383,18 @@ export function ReaderContent({ courseId }: { courseId: string }) {
     [currentContent],
   );
 
+  // Nạp sẵn document + kích thước trang của slide hiện tại. Layout đầu tiên
+  // cần vùng ảnh thật để replay/worker map đúng ngay từ sample đầu, nên đừng
+  // để PDF.js tải file sau khi slide đã mount.
+  useEffect(() => {
+    if (!slidePdfUrl || activeIsQuiz) return;
+    const pageNumber = currentContent?.pageNumber ?? 1;
+    void import("@/lib/pdf/pdfjs")
+      .then(({ loadPdfDocument }) => loadPdfDocument(slidePdfUrl))
+      .then((document) => document.getPage(pageNumber))
+      .catch(() => {});
+  }, [slidePdfUrl, activeIsQuiz, currentContent?.pageNumber]);
+
   // Chỉ thu gaze khi khóa bật theo dõi VÀ backend cho phép (trackingConsent=true).
   const trackingAllowed =
     calibrationRequired &&
@@ -417,24 +433,11 @@ export function ReaderContent({ courseId }: { courseId: string }) {
     if (displayBlocked) pauseAndFlushGaze();
   }, [displayBlocked, pauseAndFlushGaze]);
 
-  // Resize làm toạ độ gaze và rect DOM đổi cùng lúc. Tạm dừng ngay thay vì
-  // chờ snapshot mới (debounce 250ms) để không map sample bằng layout cũ.
-  useEffect(() => {
-    if (!trackingAllowed) return;
-    const onResize = () => pauseAndFlushGaze();
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
-  }, [pauseAndFlushGaze, trackingAllowed]);
-
-  // Layout key đổi khi mở/đóng chat. Pause + flush ngay trong layout effect
-  // (trước paint, trước frame gaze kế tiếp) để sample không bị gán layout cũ.
+  // Khi bố cục đổi (mở/đóng chat, resize) không tạm dừng ghi gaze nữa: sample
+  // đang giữ vẫn mang layout cũ, buffer được flush ngay trước khi layout mới
+  // được cấp (xem `onBeforeSnapshot` bên dưới). Nhờ vậy không còn khoảng trống
+  // ~1s mà nhãn AOI vẫn là "Slide" sau khi mở trợ lý.
   const layoutKey = getReaderLayoutKey(activeIsQuiz, chatOpen);
-
-  useLayoutEffect(() => {
-    if (layoutKeyRef.current === layoutKey) return;
-    layoutKeyRef.current = layoutKey;
-    pauseAndFlushGaze();
-  }, [layoutKey, pauseAndFlushGaze]);
 
   // Mỗi slide/quiz là một presentation riêng. Đổi context phải flush batch cũ
   // TRƯỚC khi vô hiệu hoá presentation, sau đó chặn mọi frame cũ bằng key +
@@ -523,8 +526,17 @@ export function ReaderContent({ courseId }: { courseId: string }) {
     [],
   );
 
-  // Đo layout DOM và tạo snapshot AOI. Tạm dừng ghi gaze trong lúc đo để
-  // sample không bị gán sang layout mới.
+  const setCommittedLayout = useCallback((next: {
+    snapshotId: string | null;
+    layoutGeneration: number;
+  }) => {
+    aoiSnapshotIdRef.current = next.snapshotId;
+    layoutGenerationRef.current = next.layoutGeneration;
+  }, []);
+
+  // Đo layout DOM và tạo snapshot AOI. Không tạm dừng ghi gaze: buffer được
+  // flush ngay trước khi layout mới được cấp, sample đang giữ vẫn mang layout
+  // cũ nên nhãn AOI không bị gán sai.
   const aoiSnapshot = useAoiSnapshot({
     sessionId: learningSessionId ?? null,
     presentationId,
@@ -536,7 +548,8 @@ export function ReaderContent({ courseId }: { courseId: string }) {
         (total > 0 || activeIsQuiz),
     ),
     layoutKey,
-    onBeforeSnapshot: pauseAndFlushGaze,
+    onBeforeSnapshot: flushPendingGaze,
+    onLayoutCommit: setCommittedLayout,
     requireImageTransform: !activeIsQuiz && total > 0,
   });
 

@@ -1,12 +1,13 @@
 "use client";
 
+import { memo } from "react";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Switch } from "@/components/ui/switch";
 import { formatDuration } from "./replay-geometry";
 import type { PlaybackSpeed } from "./use-replay-player";
 
-export function ReplayControls({
+export const ReplayControls = memo(function ReplayControls({
   playing,
   timeMs,
   duration,
@@ -119,4 +120,4 @@ export function ReplayControls({
       </div>
     </div>
   );
-}
+});

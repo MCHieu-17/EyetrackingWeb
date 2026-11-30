@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import pytest
 
+from app.models.aoi import Aoi
+from app.services import aoi_regions
 from tests.conftest import (
     create_course,
     create_lesson,
@@ -181,6 +183,28 @@ async def test_ui_aoi_generate_and_save(client):
     )
     assert reserved.status_code == 400
 
+    # Rect tuyệt đối không phải bằng chứng vùng có trên màn hình: AOI UI phải
+    # trỏ vào phần tử `[data-aoi]` bằng selector hoặc anchor.
+    direct_rect = await client.put(
+        "/api/aois/ui/reader-v1",
+        json={
+            "definitions": [
+                {
+                    "code": "pdf",
+                    "name": "Vùng tài liệu",
+                    "geometry": {
+                        "xMin": 0.18,
+                        "yMin": 0.05,
+                        "xMax": 0.7,
+                        "yMax": 0.95,
+                    },
+                    "kind": "ui",
+                }
+            ]
+        },
+    )
+    assert direct_rect.status_code == 400
+
 
 async def test_aoi_permissions(client_factory):
     _teacher, _ids, _lesson_id, slide_id = await _fixture()
@@ -223,3 +247,51 @@ async def test_aoi_rebuild_returns_lesson_count(client):
         {"id": lesson_id},
     )
     assert job["status"] == "queued"
+
+
+def _ui_aoi(code: str, geometry: dict, *, is_active: bool = True) -> Aoi:
+    return Aoi(
+        ui_schema="reader-v1",
+        code=code,
+        name=code.upper(),
+        geometry=geometry,
+        is_container=False,
+        kind="ui",
+        is_active=is_active,
+    )
+
+
+def test_ui_regions_require_layout_snapshot():
+    elements = [
+        {
+            "code": "header",
+            "xMin": -0.1,
+            "yMin": 0.0,
+            "xMax": 1.0,
+            "yMax": 0.1,
+        }
+    ]
+    legacy = _ui_aoi(
+        "pdf",
+        {"xMin": 0.18, "yMin": 0.05, "xMax": 0.7, "yMax": 0.95},
+    )
+    header = _ui_aoi("header", {"selector": "[data-aoi='header']"})
+    anchor = _ui_aoi(
+        "header-left",
+        {"anchor": "header", "xMin": 0.0, "yMin": 0.0, "xMax": 0.5, "yMax": 1.0},
+    )
+
+    regions = aoi_regions.ui_regions([legacy, header, anchor], elements)
+    assert [region["code"] for region in regions] == ["header", "header-left"]
+    # Rect client gửi vượt biên được kẹp về [0,1] thay vì vẽ tràn khung.
+    assert regions[0]["rects"] == [
+        {"xMin": 0.0, "yMin": 0.0, "xMax": 1.0, "yMax": 0.1}
+    ]
+    assert regions[1]["rects"] == [
+        {"xMin": 0.0, "yMin": 0.0, "xMax": 0.5, "yMax": 0.1}
+    ]
+    # Nhãn UI không được lấy từ rect tuyệt đối của AOI legacy.
+    assert (
+        aoi_regions.ui_aoi_label(0.5, 0.5, [legacy, header, anchor], elements)
+        == "UI_NO_LABEL"
+    )

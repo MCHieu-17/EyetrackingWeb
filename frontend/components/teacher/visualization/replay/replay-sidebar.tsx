@@ -1,5 +1,6 @@
 "use client";
 
+import { memo } from "react";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -46,7 +47,7 @@ function statsForView(view: ReplayView): ReplayAoiStat[] {
   );
 }
 
-export function ReplaySidebar({
+export const ReplaySidebar = memo(function ReplaySidebar({
   courseId,
   view,
   currentSample,
@@ -259,4 +260,4 @@ export function ReplaySidebar({
       )}
     </div>
   );
-}
+});

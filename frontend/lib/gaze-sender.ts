@@ -37,6 +37,16 @@ async function currentGeneration(
   }
 }
 
+/**
+ * Lỗi 4xx (trừ 408/425/429) là lỗi payload/quyền: gửi lại mãi cũng không
+ * qua, nên bỏ batch thay vì để queue kẹt và chặn các batch sau.
+ */
+function isUnrecoverable(error: { status: number }): boolean {
+  const { status } = error;
+  if (status < 400 || status >= 500) return false;
+  return status !== 408 && status !== 425 && status !== 429;
+}
+
 async function flushPass(
   sessionId: string | undefined,
   keepalive: boolean,
@@ -48,8 +58,9 @@ async function flushPass(
       await postGazeBatch(item.sessionId, item.batch, keepalive);
       await deleteGazeBatch(item.id);
     } catch (error) {
-      if (error instanceof ApiError && error.status === 409) {
-        // Batch ID/payload conflict: giữ queue sẽ lặp vô hạn; bỏ batch này.
+      if (error instanceof ApiError && isUnrecoverable(error)) {
+        // Batch ID/payload conflict hoặc layout không thuộc presentation:
+        // giữ queue sẽ lặp vô hạn; bỏ batch này.
         await deleteGazeBatch(item.id);
         continue;
       }
