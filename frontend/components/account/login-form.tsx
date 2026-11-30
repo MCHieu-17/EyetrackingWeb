@@ -144,9 +144,6 @@ export function LoginForm({ className }: { className?: string }) {
         <MicrosoftLogo className="size-4" />
         Đăng nhập với Outlook
       </Button>
-      <p className="mt-2 text-center text-xs leading-5 text-muted-foreground">
-        Dành cho sinh viên NEU — mã OTP sẽ được gửi tới hộp thư Outlook.
-      </p>
 
       <EmailOtpDialog
         open={otpOpen}

@@ -61,7 +61,6 @@ components/
 ├── reader/             # khung reader dùng chung giáo viên/học viên
 ├── student/            # preflight, learning reader
 ├── teacher/             # course workspace, content editor, AOI
-├── try/                # trang trải nghiệm
 └── ui/                 # primitives
 hooks/                  # hook dùng chung nhiều feature
 lib/
@@ -95,7 +94,6 @@ Quy ước:
 | `/teacher/courses/[courseId]` | Workspace giáo viên 5 tab |
 | `/teacher/profile`, `/admin`, `/admin/profile` | Giáo viên/admin |
 | `/admin/database` | Truy vấn DB read-only |
-| `/try` | Trải nghiệm khách |
 
 ## Gaze flow phía client
 

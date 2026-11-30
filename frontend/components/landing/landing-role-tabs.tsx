@@ -67,8 +67,8 @@ export function LandingRoleTabs() {
               <li key={point}>{point}</li>
             ))}
           </ul>
-          <Link href="/try" className="ge-text-link">
-            Khám phá trải nghiệm học tập <Arrow />
+          <Link href="/account/register" className="ge-text-link">
+            Tạo tài khoản để bắt đầu <Arrow />
           </Link>
         </div>
       </div>

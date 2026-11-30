@@ -22,7 +22,6 @@ const STRICT_RULES = (process.env.A11Y_STRICT_RULES ?? "")
 const PAGES: Array<{ name: string; role: Role | null; path: (c: string) => string }> = [
   { name: "landing", role: null, path: () => "/" },
   { name: "login", role: null, path: () => "/account/login" },
-  { name: "try", role: null, path: () => "/try" },
   { name: "student-home", role: "student", path: () => "/student" },
   { name: "student-reader", role: "student", path: (c) => `/student/courses/${c}` },
   { name: "teacher-home", role: "teacher", path: () => "/teacher" },

@@ -312,7 +312,6 @@ Flow 3 — Slide + RAG
 | `/teacher` | 16 | 831 KB | 259 KB | |
 | `/admin` | 17 | 851 KB | 266 KB | |
 | `/account/login` | 16 | 786 KB | 245 KB | |
-| `/try` | 15 | 757 KB | 234 KB | Đã gồm calibration + gaze tracker |
 
 Asset đáng chú ý (đo trực tiếp):
 

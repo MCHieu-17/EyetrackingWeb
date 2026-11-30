@@ -206,7 +206,6 @@ export default function LandingV2() {
         <section className="ge-hero" aria-labelledby="hero-title">
           <div className="ge-container ge-hero-grid">
             <div className="ge-hero-copy">
-              <Eyebrow>Một góc nhìn mới về việc học</Eyebrow>
               <h1 id="hero-title">
                 Không chỉ kết quả.
                 <br />
@@ -217,8 +216,8 @@ export default function LandingV2() {
                 người học tương tác với kiến thức, từ đó hiểu rõ hơn hành trình học tập.
               </p>
               <div className="ge-hero-actions">
-                <Link href="/try" className="ge-btn ge-btn-dark">
-                  Khám phá Eyetracking <Arrow />
+                <Link href="/account/register" className="ge-btn ge-btn-dark">
+                  Bắt đầu học <Arrow />
                 </Link>
                 <a href="#how-it-works" className="ge-btn ge-btn-ghost">
                   Cách hoạt động <span className="ge-arrow">→</span>
@@ -299,8 +298,8 @@ export default function LandingV2() {
                       <span className="tick">✓</span> Xem lại kết quả học tập
                     </li>
                   </ul>
-                  <Link href="/try" className="ge-text-link">
-                    Khám phá không gian học tập <Arrow />
+                  <Link href="/account/register" className="ge-text-link">
+                    Tạo tài khoản để bắt đầu <Arrow />
                   </Link>
                 </div>
                 <CourseIllustration />
@@ -406,8 +405,8 @@ export default function LandingV2() {
             <div className="ge-cta-sub">
               <p>Bắt đầu hành trình của bạn với Eyetracking.</p>
               {/* Nền khối tối sẵn nên nút dùng nền sáng thay vì --primary. */}
-              <Link className="ge-btn ge-btn-dark" href="/try">
-                Bắt đầu với Eyetracking <Arrow />
+              <Link className="ge-btn ge-btn-dark" href="/account/register">
+                Bắt đầu học <Arrow />
               </Link>
             </div>
           </section>
@@ -420,7 +419,6 @@ export default function LandingV2() {
               <Link className="ge-logo" href="/">
                 <BrandLogo className="h-10" />
               </Link>
-              <p className="ge-footer-note">Học tập. Quan sát. Thấu hiểu.</p>
             </div>
             <nav className="ge-footer-links" aria-label="Điều hướng chân trang">
               {menuItems.map(([label, href]) => (
@@ -432,7 +430,6 @@ export default function LandingV2() {
           </div>
           <div className="ge-footer-bottom">
             <span>© Eyetracking</span>
-            <span>Học tập. Quan sát. Thấu hiểu.</span>
           </div>
         </div>
       </footer>

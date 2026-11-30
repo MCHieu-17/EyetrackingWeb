@@ -12,7 +12,6 @@ const ROUTES: RouteCase[] = [
   { name: "landing", role: null, path: () => "/", mobile: true },
   { name: "login", role: null, path: () => "/account/login", mobile: true },
   { name: "register", role: null, path: () => "/account/register", mobile: true },
-  { name: "try", role: null, path: () => "/try", mobile: true },
   { name: "student home", role: "student", path: () => "/student", mobile: true },
   { name: "student profile", role: "student", path: () => "/student/profile", mobile: true },
   { name: "student prepare", role: "student", path: (c) => `/student/courses/${c}/prepare`, mobile: true },
@@ -96,3 +95,15 @@ for (const route of ROUTES) {
     });
   }
 }
+
+// Chế độ dùng thử đã bị xoá: chỉ người đã đăng nhập mới dùng được eye-tracking.
+test("trang dùng thử /try trả 404", async ({ page }) => {
+  const response = await page.goto("/try");
+  expect(response?.status()).toBe(404);
+});
+
+test("landing không còn liên kết tới trang dùng thử", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator('a[href="/try"]')).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /Tạo tài khoản/ }).first()).toBeVisible();
+});

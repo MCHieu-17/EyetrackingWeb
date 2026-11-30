@@ -15,7 +15,7 @@ duyệt, webcam gửi dữ liệu gaze về hệ thống. Backend lưu gaze thô
 | Giáo viên | Tạo khóa/chương/bài, upload PDF/PPTX/PPT/ODP, soạn quiz, chỉnh AOI, publish, xem thống kê gaze |
 | Học viên | Học slide PDF, làm quiz, chat với trợ lý RAG, calibration webcam và theo dõi hướng nhìn |
 | Admin | Quản lý người dùng, xem/truy vấn CSDL ở chế độ chỉ đọc |
-| Khách | Trải nghiệm nhanh tại `/try` |
+| Khách (chưa đăng nhập) | Chỉ xem landing page; học, quiz, gaze và trợ lý đều yêu cầu đăng nhập |
 
 ### Thành phần chính
 
@@ -427,7 +427,6 @@ trường mới và không build lại image.
 | `/student/courses/{id}/calibrate` | Calibration webcam |
 | `/admin` | Quản trị người dùng |
 | `/admin/database` | Truy vấn CSDL read-only |
-| `/try` | Trải nghiệm khách |
 
 Luồng thử nhanh với giáo viên:
 

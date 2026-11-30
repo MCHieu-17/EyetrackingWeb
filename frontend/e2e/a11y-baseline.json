@@ -5,9 +5,6 @@
   "login": {
     "color-contrast": 6
   },
-  "try": {
-    "color-contrast": 13
-  },
   "student-home": {
     "color-contrast": 6,
     "label-content-name-mismatch": 1

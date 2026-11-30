@@ -35,17 +35,9 @@ export function AuthLayout({ children }: { children: React.ReactNode }) {
         </Link>
 
         <div className="relative max-w-xl">
-          <div className="mb-7 flex items-center gap-2.5 text-[11px] font-semibold uppercase tracking-[0.18em] text-white/70">
-            <span aria-hidden className="h-0.5 w-5 rounded-full bg-brand-red" />
-            Học tập dựa trên dữ liệu
-          </div>
           <h1 className="font-display max-w-lg text-[2.65rem] leading-[1.08] tracking-[-0.04em] text-white xl:text-5xl">
             Hiểu cách người học tập trung.
           </h1>
-          <p className="mt-5 max-w-lg text-[15px] leading-7 text-white/75">
-            Eyetracking kết hợp webcam và eye-tracking để mang lại trải nghiệm học tập cá nhân
-            hóa cùng phân tích trực quan cho giảng viên.
-          </p>
           <ul className="mt-9 grid gap-2.5">
             {HIGHLIGHTS.map((item, index) => (
               <li
@@ -66,10 +58,6 @@ export function AuthLayout({ children }: { children: React.ReactNode }) {
 
         <div className="relative flex items-center justify-between border-t border-white/15 pt-5 text-[11px] text-white/60">
           <p>© {new Date().getFullYear()} Eyetracking</p>
-          <p className="flex items-center gap-2">
-            <Icon name="ri-shield-check-line" className="size-3.5 text-white/80" />
-            Dữ liệu gaze được xử lý bảo mật
-          </p>
         </div>
       </aside>
 

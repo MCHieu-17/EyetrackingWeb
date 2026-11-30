@@ -12,8 +12,8 @@ export type ThemePreference = "light" | "dark" | "system";
 const THEME_STORAGE_KEY = "eyetracking-theme";
 export const THEME_EVENT = "eyetracking-theme-change";
 
-/** Route luôn ở theme sáng (trang thu gaze: học bài, hiệu chuẩn, trải nghiệm thử). */
-const FORCED_LIGHT = /^\/(student\/courses\/[^/]+(\/calibrate)?|try)\/?$/;
+/** Route luôn ở theme sáng (trang thu gaze: học bài, hiệu chuẩn). */
+const FORCED_LIGHT = /^\/(student\/courses\/[^/]+(\/calibrate)?)\/?$/;
 
 function isForcedLightPath(pathname: string): boolean {
   return FORCED_LIGHT.test(pathname);

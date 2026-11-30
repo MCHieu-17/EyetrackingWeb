@@ -28,8 +28,8 @@ export function LandingHeader({ menuItems }: { menuItems: readonly MenuItem[] })
           <Link href="/account/login" className="ge-login">
             Đăng nhập
           </Link>
-          <Link className="ge-btn ge-btn-dark ge-btn-sm" href="/try">
-            Bắt đầu khám phá <Arrow />
+          <Link className="ge-btn ge-btn-dark ge-btn-sm" href="/account/register">
+            Tạo tài khoản <Arrow />
           </Link>
           <button
             type="button"
@@ -50,8 +50,8 @@ export function LandingHeader({ menuItems }: { menuItems: readonly MenuItem[] })
             </a>
           ))}
           <Link href="/account/login">Đăng nhập</Link>
-          <Link className="ge-btn ge-btn-dark" href="/try">
-            Bắt đầu khám phá <Arrow />
+          <Link className="ge-btn ge-btn-dark" href="/account/register">
+            Tạo tài khoản <Arrow />
           </Link>
         </nav>
       )}

@@ -15,7 +15,6 @@ export default function LoginPage() {
         <h1 className="font-display text-2xl text-foreground">
           Chào mừng trở lại
         </h1>
-        <p className="text-sm text-muted-foreground">Đăng nhập để tiếp tục sử dụng Eyetracking.</p>
       </div>
       <LoginForm />
       <p className="mt-6 text-center text-xs text-muted-foreground">

@@ -42,7 +42,6 @@ cookie_for() {
 pages=(
   "home|none|/"
   "login|none|/account/login"
-  "try|none|/try"
   "student|student|/student"
   "teacher|teacher|/teacher"
   "teacher_workspace|teacher|/teacher/courses/${CORE_COURSE_ID}?tab=content"
