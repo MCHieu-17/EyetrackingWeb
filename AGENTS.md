@@ -21,8 +21,8 @@
 - Mỗi gaze sample chỉ có **một** `aoi_label`: nhãn slide `SLIDE_<label>` /
   `SLIDE_NO_LABEL`, hoặc tên UI AOI / `UI_NO_LABEL`. Không lưu nhiều nhãn,
   không cộng container.
-- Migration đã áp là bất biến: thêm file `009_...sql`, không sửa
-  `001`–`005`. Không dùng `Base.metadata.create_all()` thay migration.
+- Migration đã áp là bất biến: thêm file `011_...sql`, không sửa
+  `001`–`010`. Không dùng `Base.metadata.create_all()` thay migration.
 - Các biến model local (`DEVICE`, `UNIGAZE_MODEL`, `EMBEDDING_*`) phải đặt
   tường minh trong `.env`/`stack.env`; không thêm default trong code/compose.
 - Không commit `.env`, `deploy/portainer/stack.env`, tunnel token, backup hay
@@ -103,12 +103,12 @@ case khi hành vi cố ý thay đổi.
 
 | Khu vực | Vị trí | Số case | Lệnh |
 |---|---|---|---|
-| Backend | `backend/tests/fast/` | 84 fast | `./scripts/test_backend.sh` |
-| Gaze | `services/gaze/tests/fast/` | 27 fast | `./scripts/test_gaze.sh fast` |
+| Backend | `backend/tests/fast/` | 92 fast | `./scripts/test_backend.sh` |
+| Gaze | `services/gaze/tests/fast/` | 50 fast | `./scripts/test_gaze.sh fast` |
 | Gaze smoke | `services/gaze/tests/smoke/` | 1 | `./scripts/test_gaze.sh smoke` |
 | Chatbot | `services/chatbot/tests/fast/` | 31 fast | `./scripts/test_chatbot.sh fast` |
 | Chatbot RAG smoke | `services/chatbot/tests/smoke/` | 1 | `./scripts/test_chatbot.sh smoke` |
-| Frontend E2E | `frontend/e2e/` (Playwright) | 5 flow / 9 test | `./scripts/e2e.sh` |
+| Frontend E2E | `frontend/e2e/` (Playwright) | 11 file / 54 test | `./scripts/e2e.sh` |
 
 - Backend chia theo file: `test_auth`, `test_courses_content`, `test_publish`,
   `test_visits_sessions`, `test_presentations`, `test_quiz`, `test_aoi`,
@@ -254,7 +254,7 @@ chat_sessions → chat_messages
 | 3 | | `email_otps` | `code_hash` HMAC-SHA256; `consumed_at`/`invalidated_at`; partial unique một challenge active/email |
 | 4 | | `student_profiles` | 1:1 `user_id`, `student_code` unique |
 | 5 | | `teacher_profiles` | 1:1 `user_id`, `teacher_code` unique |
-| 6 | Khóa học | `courses` | `owner_id`, `created_by`, status draft/published/archived, `show_gaze_dot`, `show_camera_preview`, `require_calibration` |
+| 6 | Khóa học | `courses` | `owner_id`, `created_by`, status draft/published/archived, `show_gaze_dot`, `show_camera_preview`, `require_calibration`, `show_chatbot` |
 | 7 | | `course_teachers` | PK `(course_id, teacher_id)`; chỉ được xem, không sở hữu |
 | 8 | | `enrollments` | Unique `(course_id, student_id)`; status active/completed/dropped |
 | 9 | | `course_visits` | “Ca học”; status active/ended/expired; `visit_key` unique theo enrollment; `last_seen_at` |
@@ -442,6 +442,21 @@ toàn bộ sample của content_view
    định, chỉ bật `false` khi người dùng chọn lọc “Chỉ lượt >= ngưỡng”. FE mặc
    định gửi `from` = hôm nay-90 ngày (hiện trong ô ngày, xoá được để xem
    all-time); backend vẫn nhận `from`/`to` rỗng nghĩa là toàn bộ lịch sử.
+9. Quiz: `POST /api/lessons/{id}/attempts` là get-or-create. Lượt `in_progress`
+   quá `expiresAt` bị đánh `expired` ngay tại request đó (không có cron riêng);
+   mở lượt mới — kể cả sau khi đã nộp — chỉ khi `quiz_config.allowRetry=true`,
+   ngược lại trả `409` kèm `code` (`attempt_submitted` / `attempt_expired` /
+   `quiz_due`). `GET /api/lessons/{id}/quiz` trả câu hỏi/đáp án theo snapshot
+   lượt đã bắt đầu, còn `status`/`allowRetry`/`allowChatbot` đọc từ
+   `quiz_config` hiện tại để giáo viên đổi cờ có hiệu lực ngay.
+   `attempt_no = max + 1`, retry một lượt cũ không bị lỗi unique.
+10. Trợ lý học tập: cờ cấp khóa `courses.show_chatbot` (mặc định bật) bật/ẩn
+    trợ lý cho cả khóa. Tắt thì reader không render nút/panel "Trợ lý";
+    `/chat/access` trả `allowed=false` + `code="course_disabled"`, các route
+    `/api/courses/{id}/chat/*` còn lại trả `403` kèm lý do trong `detail`.
+    Cờ `quiz_config.allowChatbot` vẫn độc lập: khóa đang bật trợ lý thì bài
+    tập không cho chatbot (`code="quiz_locked"`) chỉ khóa tạm đến khi nộp/hết
+    giờ.
 
 ## 7. API contract và quy ước
 
@@ -468,6 +483,7 @@ toàn bộ sample của content_view
 | `POST /api/learning-sessions/{id}/gaze-batches` | Ghi gaze batch |
 | `GET /api/aois?slideId=...` | AOI hiện hành của slide |
 | `GET /api/lessons/{id}/quiz`, `PATCH /teacher/lessons/{id}/quiz` | Quiz |
+| `PATCH /teacher/courses/{courseId}/chatbot` | Bật/ẩn trợ lý học tập cho cả khóa (`showChatbot`) |
 | `GET /teacher/courses/{courseId}/visits` | Tất cả ca của khoá |
 | `GET /teacher/visits/{visitId}/gaze` | Gaze/AOI của ca |
 | `GET /teacher/visits/{visitId}/replay` | Layout + AOI + thống kê replay |
@@ -524,8 +540,10 @@ resend 60 giây; email khớp domain + pattern cấu hình.
   (không đổi schema); `008_course_camera_preview.sql` thêm
   `courses.show_camera_preview` (mặc định `false`, không đổi generation);
   `009_gaze_samples_layout_index.sql` thêm index cho
-  `gaze_samples.layout_id` để cascade xoá layout/course không seq scan.
-- Thay đổi schema mới phải là `010_...sql`; không sửa migration đã áp.
+  `gaze_samples.layout_id` để cascade xoá layout/course không seq scan;
+  `010_course_chatbot.sql` thêm `courses.show_chatbot` (mặc định `true`,
+  không đổi generation).
+- Thay đổi schema mới phải là `011_...sql`; không sửa migration đã áp.
   `db/migrate.sh` giữ advisory lock, ghi checksum, fail nếu file đã áp bị đổi
   hoặc DB có bảng public mà chưa có `schema_migrations`.
 - Không chạy `psql -f` từng file migration; dùng `docker compose run --rm migrate`
@@ -600,7 +618,7 @@ resend 60 giây; email khớp domain + pattern cấu hình.
 ## 13. Checklist cho agent trước khi kết thúc
 
 - Đọc migration/model/route liên quan; ưu tiên code hơn README nếu lệch.
-- Nếu sửa schema: thêm `010_...sql` (sau `009`), cập nhật model/schema/API,
+- Nếu sửa schema: thêm `011_...sql` (sau `010`), cập nhật model/schema/API,
   chạy `./scripts/test_migrations.sh` và `./scripts/test_backend.sh`.
 - Nếu sửa cascade/FK/metrics/AOI: chạy `./scripts/test_backend.sh`; test metrics
   nằm trong `backend/tests/fast/test_metrics.py` và `test_analytics.py`, cascade
