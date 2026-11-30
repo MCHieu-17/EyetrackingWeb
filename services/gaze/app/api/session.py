@@ -21,9 +21,10 @@ import logging
 import time
 from contextlib import suppress
 
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile, WebSocket
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, WebSocket
 from fastapi.responses import JSONResponse, Response
 
+from app.auth import GazeTokenError, require_token, verify_token, ws_token
 from app.protocol import apply_header_echo, parse_frame
 from app.schemas import (
     CalibrateResult,
@@ -37,7 +38,7 @@ from app.schemas import (
 )
 from app.services.errors import InferenceOverloaded, ModelNotReady
 from app.services.runtime import FrameJob, GazeFrame, InferenceRuntime
-from app.services.sessions import SessionManager
+from app.services.sessions import Session, SessionLimitError, SessionManager
 from app.settings import Settings
 
 logger = logging.getLogger("app.gaze")
@@ -53,6 +54,14 @@ def _get_or_404(sid: str):
     session = sessions.get(sid)
     if session is None:
         raise HTTPException(404, "session not found")
+    return session
+
+
+def _owned(sid: str, claims: dict) -> Session:
+    """Session phải thuộc đúng user trong token (chặn chiếm phiên người khác)."""
+    session = _get_or_404(sid)
+    if session.uid and session.uid != str(claims.get("uid", "")):
+        raise HTTPException(403, "forbidden")
     return session
 
 
@@ -93,35 +102,49 @@ def _ws_payload(job: FrameJob, result: GazeFrame) -> dict:
 
 
 @router.get("/session/{sid}", response_model=SessionStatus)
-def session_status(sid: str):
-    session = _get_or_404(sid)
+def session_status(sid: str, auth: tuple[str, dict] = Depends(require_token)):
+    session = _owned(sid, auth[1])
     return SessionStatus(state=session.state.value, calibrated=session.ready)
 
 
 @router.post("/session", response_model=SessionCreated)
-def create_session(req: SessionRequest):
+def create_session(
+    req: SessionRequest, auth: tuple[str, dict] = Depends(require_token)
+):
+    claims = auth[1]
     if len(req.points) > settings.max_points:
         raise HTTPException(
             422, f"tối đa {settings.max_points} điểm calibration"
         )
     points = {p.id: (p.x, p.y) for p in req.points}
     try:
-        sid = sessions.create(points)
-    except RuntimeError as e:
-        raise HTTPException(503, str(e))
+        sid = sessions.create(
+            points, uid=str(claims["uid"]), cid=str(claims["cid"])
+        )
+    except SessionLimitError as exc:
+        code = str(exc)
+        # 1 phiên/user: tab thứ hai nhận 409 để FE báo "đang theo dõi ở tab khác".
+        if code == "gaze_session_active":
+            raise HTTPException(409, code) from exc
+        raise HTTPException(503, code) from exc
     return SessionCreated(session_id=sid)
 
 
 @router.delete("/session/{sid}", response_model=DeletedResult)
-def delete_session(sid: str):
-    if sessions.delete(sid) is None:
-        raise HTTPException(404, "session not found")
+def delete_session(sid: str, auth: tuple[str, dict] = Depends(require_token)):
+    _owned(sid, auth[1])
+    sessions.delete(sid)
     return DeletedResult()
 
 
 @router.post("/session/{sid}/calibrate", response_model=CalibrateResult)
-async def calibrate(sid: str, image: UploadFile = File(...), point_id: str = Form(...)):
-    session = _get_or_404(sid)
+async def calibrate(
+    sid: str,
+    image: UploadFile = File(...),
+    point_id: str = Form(...),
+    auth: tuple[str, dict] = Depends(require_token),
+):
+    session = _owned(sid, auth[1])
     if point_id not in session.points:
         return CalibrateResult(status="unknown_point")
     if not runtime.pipeline_ready():
@@ -156,8 +179,8 @@ async def calibrate(sid: str, image: UploadFile = File(...), point_id: str = For
     response_model=TrainResult,
     responses={422: {"model": InsufficientSamples}},
 )
-def train(sid: str):
-    session = _get_or_404(sid)
+def train(sid: str, auth: tuple[str, dict] = Depends(require_token)):
+    session = _owned(sid, auth[1])
 
     missing = {pid: len(session.samples.get(pid, [])) for pid in session.points}
     bad = {pid: n for pid, n in missing.items() if n < settings.min_samples}
@@ -175,8 +198,8 @@ def train(sid: str):
 
 
 @router.get("/session/{sid}/model")
-def download_model(sid: str):
-    session = _get_or_404(sid)
+def download_model(sid: str, auth: tuple[str, dict] = Depends(require_token)):
+    session = _owned(sid, auth[1])
     if not session.ready:
         raise HTTPException(409, "not calibrated")
     return Response(
@@ -189,8 +212,12 @@ def download_model(sid: str):
 
 
 @router.post("/session/{sid}/import", response_model=ImportResult)
-async def import_model(sid: str, model: UploadFile = File(...)):
-    session = _get_or_404(sid)
+async def import_model(
+    sid: str,
+    model: UploadFile = File(...),
+    auth: tuple[str, dict] = Depends(require_token),
+):
+    session = _owned(sid, auth[1])
     try:
         session.calib.deserialize(await _read_limited(model))
     except (ValueError, KeyError, TypeError):
@@ -201,11 +228,26 @@ async def import_model(sid: str, model: UploadFile = File(...)):
 
 @router.websocket("/session/{sid}/stream")
 async def stream(ws: WebSocket, sid: str):
-    await ws.accept()
+    # Token đi qua Sec-WebSocket-Protocol (browser không đặt được header tuỳ ý).
+    token = ws_token(ws)
+    claims: dict | None = None
+    if token:
+        try:
+            claims = verify_token(token)
+        except GazeTokenError:
+            claims = None
+    # accept() trước để client nhận close code (không phải HTTP 403); echo lại
+    # subprotocol khi token hợp lệ, nếu không browser sẽ đóng handshake.
+    await ws.accept(subprotocol=token if claims else None)
+    if claims is None:
+        await ws.close(code=1008, reason="unauthorized")
+        return
     session = sessions.get(sid)
     if session is None or not session.ready:
-        # accept() trước để client nhận đúng close code (không phải HTTP 403).
         await ws.close(code=1008, reason="not_calibrated")
+        return
+    if session.uid and session.uid != str(claims.get("uid", "")):
+        await ws.close(code=1008, reason="forbidden")
         return
     if not runtime.pipeline_ready():
         await ws.close(code=1013, reason="pipeline_not_ready")
@@ -276,6 +318,7 @@ async def stream(ws: WebSocket, sid: str):
     recv_task = asyncio.create_task(receive_loop())
     proc_task = asyncio.create_task(process_loop())
     send_task = asyncio.create_task(send_loop())
+    sessions.attach_ws(sid)
     try:
         done, pending = await asyncio.wait(
             {recv_task, proc_task, send_task}, return_when=asyncio.FIRST_COMPLETED
@@ -287,6 +330,7 @@ async def stream(ws: WebSocket, sid: str):
             with suppress(asyncio.CancelledError, Exception):
                 task.result()
     finally:
+        sessions.detach_ws(sid)
         for task in (recv_task, proc_task, send_task):
             if not task.done():
                 task.cancel()

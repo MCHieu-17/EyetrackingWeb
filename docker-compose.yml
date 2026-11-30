@@ -22,6 +22,8 @@ x-backend-env: &backend-env
   CHATBOT_INGEST_BACKOFF_SECONDS: ${CHATBOT_INGEST_BACKOFF_SECONDS:-10}
   CHATBOT_INGEST_BATCH_SIZE: ${CHATBOT_INGEST_BATCH_SIZE:-8}
   JWT_SECRET: ${JWT_SECRET}
+  # Bí mật chia sẻ với gaze service: backend ký token ngắn hạn cho /gaze/*.
+  GAZE_TOKEN_SECRET: ${GAZE_TOKEN_SECRET}
   CORS_ORIGINS: ${CORS_ORIGINS}
   R2_ACCOUNT_ID: ${R2_ACCOUNT_ID:-}
   R2_BUCKET_NAME: ${R2_BUCKET_NAME:-}
@@ -289,6 +291,7 @@ services:
       CHATBOT_INTERNAL_TOKEN: test-internal-token
       CHATBOT_TIMEOUT_SECONDS: "5"
       JWT_SECRET: test-secret-not-for-production-32-bytes-min
+      GAZE_TOKEN_SECRET: test-gaze-token-secret-0123456789
       CORS_ORIGINS: http://testserver
       DEBUG: "true"
       COOKIE_SECURE: "false"
@@ -559,6 +562,10 @@ services:
       # Giới hạn session calibration.
       - SESSION_TTL_SECONDS=${SESSION_TTL_SECONDS:-1800}
       - MAX_SESSIONS=${MAX_SESSIONS:-100}
+      # Mỗi tài khoản chỉ mở 1 phiên gaze (tab thứ hai nhận 409).
+      - MAX_SESSIONS_PER_USER=${MAX_SESSIONS_PER_USER:-1}
+      # Bắt buộc: bí mật chia sẻ với backend để verify token HMAC.
+      - GAZE_TOKEN_SECRET=${GAZE_TOKEN_SECRET:?Đặt GAZE_TOKEN_SECRET trong .env}
       - MAX_POINTS=${MAX_POINTS:-64}
       - MAX_SAMPLES_PER_POINT=${MAX_SAMPLES_PER_POINT:-50}
       # Cap thread theo CPU quota (entrypoint.sh cũng set default).
@@ -657,6 +664,8 @@ services:
       INFERENCE_PRECISION: fp32
       MAX_POINTS: "64"
       MAX_SESSIONS: "100"
+      MAX_SESSIONS_PER_USER: "1"
+      GAZE_TOKEN_SECRET: "test-gaze-token-secret-0123456789"
       SESSION_TTL_SECONDS: "1800"
       GAZE_FPS: "15"
       MAX_FRAME_BYTES: "1048576"

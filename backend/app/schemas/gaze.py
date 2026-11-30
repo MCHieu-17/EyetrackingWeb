@@ -129,3 +129,10 @@ class GazeBatchAckOut(CamelModel):
     stored: int
     duplicate: int
     rejected: int
+
+
+class GazeTokenOut(CamelModel):
+    """Token ngắn hạn cho gaze service (xem `app.services.gaze_token`)."""
+
+    token: str
+    expires_in: int

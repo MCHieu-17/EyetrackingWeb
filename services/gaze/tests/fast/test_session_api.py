@@ -106,6 +106,8 @@ def test_train_model_and_import_roundtrip(client):
     assert model.headers["content-type"] == "application/octet-stream"
     assert "calibration_" in model.headers["content-disposition"]
 
+    # 1 phiên/user: đóng phiên nguồn trước khi mở phiên đích.
+    assert client.delete(f"/session/{sid}").status_code == 200
     target = _session(client, POINTS[:1])
     imported = client.post(
         f"/session/{target}/import",

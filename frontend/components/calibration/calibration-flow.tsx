@@ -15,6 +15,7 @@ export function CalibrationFlow({ courseId }: { courseId: string }) {
   const displayGuard = useDisplayGuard({ enabled: true, mode: "calibration" });
 
   const engine = useCalibration({
+    courseId,
     // Pause không tạo phiên gaze mới; overlay phải được xử lý xong trước.
     paused: displayGuard.blocked,
     onComplete: () => {

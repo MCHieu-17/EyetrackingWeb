@@ -33,8 +33,10 @@ from app.schemas.course import (
     StudentsAddIn,
     TeacherCourseOut,
 )
+from app.schemas.gaze import GazeTokenOut
 from app.services import content, course_stats, embedding, embedding_jobs
 from app.services.access import course_access_cached, course_access_key
+from app.services.gaze_token import issue_gaze_token
 
 router = APIRouter(tags=["courses"])
 
@@ -455,3 +457,41 @@ async def get_course_outline(
     outline = await content.get_published_outline(db, course)
     await set_json(cache_key, outline.model_dump(mode="json"), 60)
     return outline
+
+
+@router.post("/api/courses/{course_id}/gaze-token", response_model=GazeTokenOut)
+async def create_gaze_token(
+    course_id: str,
+    user: User = Depends(require_roles("student")),
+    db: AsyncSession = Depends(get_db),
+):
+    """Cấp token ngắn hạn để gọi gaze service (`/gaze/*`).
+
+    Điều kiện: học viên đã đăng nhập, khoá không bị lưu trữ và enrollment còn
+    `active`. Gaze service verify token offline (HMAC) nên không gọi lại
+    backend theo từng frame; token hết hạn thì frontend xin token mới.
+    """
+    course = await get_course_or_404(db, course_id)
+    if course.status == "archived":
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            detail={"code": "course_archived", "message": "Khoá học đã được lưu trữ"},
+        )
+    enrollment = (
+        await db.execute(
+            select(Enrollment.status).where(
+                Enrollment.course_id == course.id,
+                Enrollment.student_id == user.id,
+            )
+        )
+    ).scalar_one_or_none()
+    if enrollment != "active":
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            detail={"code": "not_enrolled", "message": "Học viên chưa đăng ký khoá học"},
+        )
+    try:
+        token, expires_in = issue_gaze_token(user.id, course.id)
+    except RuntimeError as exc:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc))
+    return GazeTokenOut(token=token, expires_in=expires_in)

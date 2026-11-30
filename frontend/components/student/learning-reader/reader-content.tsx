@@ -598,6 +598,7 @@ export function ReaderContent({ courseId }: { courseId: string }) {
   }, [learningSessionId, flushGaze]);
 
   const { source: gazeSource, stream: gazeStream } = useGazeTracker({
+    courseId,
     // Bài giảng: cần có slide. Bài tập: không có slide nhưng vẫn thu gaze.
     enabled: Boolean(
       activeLessonId &&

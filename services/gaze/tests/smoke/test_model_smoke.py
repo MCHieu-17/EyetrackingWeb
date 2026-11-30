@@ -6,11 +6,10 @@ import math
 from pathlib import Path
 
 import pytest
-from fastapi.testclient import TestClient
 
 from app.api import session as session_api
 from app.main import app
-from tests.conftest import frame
+from tests.conftest import AuthClient, frame, make_token
 
 pytestmark = [pytest.mark.smoke, pytest.mark.gpu]
 
@@ -25,7 +24,7 @@ def test_model_smoke_on_sample_image():
     assert image.is_file()
     payload = image.read_bytes()
 
-    with TestClient(app) as client:
+    with AuthClient(app, token=make_token()) as client:
         ready = client.get("/ready")
         assert ready.status_code == 200, ready.text
         assert ready.json()["pipeline_ready"] is True

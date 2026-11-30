@@ -28,6 +28,7 @@ logger = logging.getLogger("app.gaze")
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     session_api.settings.validate()
+    session_api.settings.validate_api()  # GAZE_TOKEN_SECRET chỉ cần cho API
     session_api.runtime.start()  # load landmarker + unigaze + warmup
     task = asyncio.create_task(cleanup_loop())
     try:

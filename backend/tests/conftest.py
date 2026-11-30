@@ -17,6 +17,7 @@ from sqlalchemy import text
 # Env phải được đặt trước khi import app. Khi chạy trong docker-compose các
 # biến này đã có; setdefault chỉ hỗ trợ chạy host với TEST_DATABASE_URL.
 os.environ.setdefault("JWT_SECRET", "test-secret-not-for-production-32-bytes-min")
+os.environ.setdefault("GAZE_TOKEN_SECRET", "test-gaze-token-secret-0123456789")
 os.environ.setdefault("CORS_ORIGINS", "http://testserver")
 os.environ.setdefault("AI_HTTP_URL", "http://localhost:8000")
 os.environ.setdefault("DEBUG", "true")

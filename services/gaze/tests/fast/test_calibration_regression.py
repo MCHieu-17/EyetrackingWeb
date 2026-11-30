@@ -46,6 +46,7 @@ def _first_point(client, sid, payload: bytes) -> dict:
 def test_linear_regression_maps_pitch_yaw_to_viewport(client):
     sid = _train(client)
     model = client.get(f"/session/{sid}/model").content
+    assert client.delete(f"/session/{sid}").status_code == 200
     for point in POINTS:
         target = client.post(
             "/session", json={"points": [{"id": "only", "x": 0.5, "y": 0.5}]}
@@ -60,12 +61,15 @@ def test_linear_regression_maps_pitch_yaw_to_viewport(client):
         assert data["status"] == "ok"
         assert data["x"] == pytest.approx(point["x"], abs=1e-6)
         assert data["y"] == pytest.approx(point["y"], abs=1e-6)
+        # 1 phiên/user: giải phóng trước vòng lặp kế tiếp.
+        assert client.delete(f"/session/{target}").status_code == 200
 
 
 def test_exported_model_reproduces_mapping_in_new_session(client):
     sid = _train(client)
     model = client.get(f"/session/{sid}/model")
     assert model.status_code == 200
+    assert client.delete(f"/session/{sid}").status_code == 200
 
     target = client.post(
         "/session", json={"points": [{"id": "only", "x": 0.5, "y": 0.5}]}

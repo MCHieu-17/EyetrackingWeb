@@ -388,6 +388,13 @@ toàn bộ sample của content_view
 
 ### 5.4 Client gaze flow
 
+0. Trước khi mở gaze, frontend gọi `POST /api/courses/{courseId}/gaze-token`
+   để lấy token HMAC ngắn hạn (15 phút). Điều kiện backend: đã đăng nhập, role
+   `student`, enrollment `active`, khoá không `archived`. Gaze service verify
+   token offline bằng `GAZE_TOKEN_SECRET` (HTTP: `Authorization: Bearer`,
+   WebSocket: `Sec-WebSocket-Protocol`) nên không gọi lại backend theo frame.
+   Mỗi tài khoản chỉ mở **một** phiên gaze; tab thứ hai nhận `409`
+   `gaze_session_active`.
 1. WebSocket tới gaze service; frame được throttle theo `GAZE_FPS`.
 2. Frontend quy đổi toạ độ calibration → viewport hiện tại, gửi batch
    `POST /api/learning-sessions/{id}/gaze-batches`.
@@ -481,6 +488,7 @@ toàn bộ sample của content_view
 | `POST /api/learning-sessions/{id}/presentations` | Tạo content view |
 | `POST /api/presentations/{id}/layouts` | Snapshot layout |
 | `POST /api/learning-sessions/{id}/gaze-batches` | Ghi gaze batch |
+| `POST /api/courses/{courseId}/gaze-token` | Cấp token ngắn hạn cho `/gaze/*` (student + enrollment active) |
 | `GET /api/aois?slideId=...` | AOI hiện hành của slide |
 | `GET /api/lessons/{id}/quiz`, `PATCH /teacher/lessons/{id}/quiz` | Quiz |
 | `PATCH /teacher/courses/{courseId}/chatbot` | Bật/ẩn trợ lý học tập cho cả khóa (`showChatbot`) |
@@ -572,6 +580,9 @@ resend 60 giây; email khớp domain + pattern cấu hình.
   runtime nên không rebuild.
 - `CONTENT_VIEW_MIN_DWELL_MS` chỉ ảnh hưởng phân loại/lọc; đổi cần recreate
   backend.
+- `GAZE_TOKEN_SECRET` là bí mật chia sẻ backend ↔ gaze (>=16 ký tự): backend
+  ký token `/gaze/*`, gaze verify offline. Đổi giá trị làm mọi token cũ mất
+  hiệu lực; gaze fail-fast lúc khởi động nếu thiếu.
 - `DB_PREPARED_STATEMENT_CACHE_SIZE` mặc định `64` khi nối trực tiếp
   PostgreSQL; profile `pgbouncer` (transaction pooling) phải đặt `0` trong
   `.env`.

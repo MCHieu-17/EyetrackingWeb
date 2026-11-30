@@ -68,6 +68,10 @@ class Settings:
 
     session_ttl_seconds: int = 1800
     max_sessions: int = 100
+    # Mỗi tài khoản chỉ được mở 1 phiên gaze; token HMAC do backend ký
+    # (`POST /api/courses/{id}/gaze-token`) là thứ duy nhất mở được phiên.
+    max_sessions_per_user: int = 1
+    gaze_token_secret: str = ""
 
     gaze_fps: int = 15
     max_queue: int = 8
@@ -95,6 +99,8 @@ class Settings:
             max_frame_bytes=_env_int("MAX_FRAME_BYTES", 1024 * 1024),
             session_ttl_seconds=_env_int("SESSION_TTL_SECONDS", 1800),
             max_sessions=_env_int("MAX_SESSIONS", 100),
+            max_sessions_per_user=_env_int("MAX_SESSIONS_PER_USER", 1),
+            gaze_token_secret=_env_str("GAZE_TOKEN_SECRET", ""),
             gaze_fps=_env_int("GAZE_FPS", 15),
             max_queue=_env_int("MAX_QUEUE", 8),
             gpu_queue=_env_int("GPU_QUEUE", 12),
@@ -186,3 +192,18 @@ class Settings:
             raise RuntimeError("FRAME_MAX_AGE_MS phải >= 1")
         if self.inference_timeout_s <= 0:
             raise RuntimeError("INFERENCE_TIMEOUT_S phải > 0")
+
+    def validate_api(self) -> None:
+        """Fail-fast riêng cho API server (không áp cho script export/weights).
+
+        `GAZE_TOKEN_SECRET` là bí mật chia sẻ với backend; script export chỉ
+        chạy một lần trên máy build nên không cần (và không nên bắt buộc) biến
+        này. Gọi từ `app.main.lifespan` trước khi load model.
+        """
+        if len(self.gaze_token_secret) < 16:
+            raise RuntimeError(
+                "Thiếu hoặc quá ngắn GAZE_TOKEN_SECRET (>=16 ký tự). Đây là "
+                "bí mật chia sẻ với backend để ký token cho /gaze/*."
+            )
+        if self.max_sessions_per_user < 1:
+            raise RuntimeError("MAX_SESSIONS_PER_USER phải >= 1")

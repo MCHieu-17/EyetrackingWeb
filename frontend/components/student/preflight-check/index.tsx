@@ -107,7 +107,7 @@ export function PreflightCheck({
         setError("Không lấy được khung hình từ camera. Hãy thử kiểm tra lại.");
         return;
       }
-      const result = await checkFace(frame);
+      const result = await checkFace(courseId, frame);
       if (result.ok) {
         setFaceState("ready");
         return;
@@ -115,6 +115,13 @@ export function PreflightCheck({
       if (result.error === "no_face") {
         setFaceState("not-found");
         setError("Chưa nhận diện được khuôn mặt. Hãy ngồi thẳng, nhìn vào màn hình và thử lại.");
+        return;
+      }
+      if (result.error === "session_active") {
+        setFaceState("error");
+        setError(
+          "Tài khoản đang theo dõi điểm nhìn ở tab khác. Đóng tab kia rồi bấm “Kiểm tra lại”.",
+        );
         return;
       }
       setFaceState("error");
@@ -132,7 +139,7 @@ export function PreflightCheck({
           : "Không thể truy cập camera. Hãy kiểm tra thiết bị và quyền của trình duyệt.",
       );
     }
-  }, [captureFrame, waitForVideo]);
+  }, [captureFrame, waitForVideo, courseId]);
 
   const readyToCalibrate = isReadyToCalibrate(cameraState, faceState);
   const checking = cameraState === "checking" || faceState === "checking";

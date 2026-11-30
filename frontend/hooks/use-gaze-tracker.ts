@@ -6,6 +6,7 @@ import {
   getCalibrationScreenSnapshot,
   getStoredGazeSessionId,
 } from "@/lib/api/calibration";
+import { getGazeToken } from "@/lib/api/gaze-token";
 import { transformGazePoint } from "@/lib/calibration-geometry";
 import {
   buildFrameBlob,
@@ -30,6 +31,8 @@ interface GazeFrameContext {
 interface UseGazeTrackerOptions {
   enabled: boolean;
   calibrated: boolean;
+  /** Khoá học đang học; dùng để xin token ngắn hạn cho WebSocket gaze. */
+  courseId?: string;
   /** Số frame/giây gửi lên service gaze; bỏ trống dùng mặc định 15. */
   fps?: number;
   onPoint: (x: number, y: number, source: GazeSource) => void;
@@ -88,6 +91,7 @@ function transformGazeToViewport(
 export function useGazeTracker({
   enabled,
   calibrated,
+  courseId,
   fps,
   onPoint,
   onFrame,
@@ -207,6 +211,7 @@ export function useGazeTracker({
     const runWsSession = (
       video: HTMLVideoElement,
       url: string,
+      token: string,
       sequenceState: { value: number },
       onOpen?: () => void,
     ): Promise<"retry" | "abort"> =>
@@ -218,7 +223,9 @@ export function useGazeTracker({
 
         let ws: WebSocket;
         try {
-          ws = new WebSocket(url);
+          // Token gửi qua subprotocol: browser không đặt được header tuỳ ý và
+          // query string sẽ lọt vào access log của nginx/gaze.
+          ws = new WebSocket(url, [token]);
         } catch {
           resolve("retry");
           return;
@@ -438,9 +445,14 @@ export function useGazeTracker({
         capturer = createFrameCapturer();
         let attempts = 0;
         while (!disposed && attempts < MAX_RECONNECTS) {
+          // Mỗi lần (re)connect lấy token; cache tự xin lại khi gần hết hạn.
+          const token = courseId ? await getGazeToken(courseId) : null;
+          if (disposed) return;
+          if (!token) break;
           const result = await runWsSession(
             video,
             gazeStreamUrl(sessionId),
+            token,
             sequenceState,
             () => {
               attempts = 0;
@@ -497,7 +509,7 @@ export function useGazeTracker({
     });
     void run();
     return cleanup;
-  }, [enabled, calibrated, allowSimulation]);
+  }, [enabled, calibrated, allowSimulation, courseId]);
 
   return { stream, source };
 }

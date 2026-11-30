@@ -157,6 +157,7 @@ Chạy lệnh trên nhiều lần để lấy các secret khác nhau.
 | `DATABASE_URL_DOCKER` | DSN backend dùng trong Docker; **mật khẩu phải khớp `POSTGRES_PASSWORD`** |
 | `DATABASE_URL` | DSN khi chạy backend trực tiếp trên host; dùng `localhost:5435` |
 | `JWT_SECRET` | Secret ký JWT, chuỗi dài ngẫu nhiên |
+| `GAZE_TOKEN_SECRET` | Secret chia sẻ backend ↔ gaze để ký token `/gaze/*` (>=16 ký tự, `openssl rand -hex 32`) |
 | `CORS_ORIGINS` | Với local: `http://localhost:3000` |
 | `COOKIE_SECURE` | Local chạy HTTP: **phải là `false`** |
 | `CHATBOT_INTERNAL_TOKEN` | Token backend ↔ chatbot, chuỗi dài ngẫu nhiên |

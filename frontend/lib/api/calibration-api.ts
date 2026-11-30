@@ -3,6 +3,27 @@
 
 import type { CalPoint } from "@/lib/calibration-geometry";
 import { ensureGazeAffinityCookie } from "./calibration-session";
+import { getGazeToken } from "./gaze-token";
+
+/**
+ * Gọi gaze service kèm Bearer token ngắn hạn của khoá học. 401 (token hết
+ * hạn hoặc secret đổi) thì xin token mới và thử lại đúng một lần.
+ */
+async function gazeFetch(
+  courseId: string,
+  path: string,
+  init: RequestInit = {},
+): Promise<Response> {
+  const send = async (force: boolean) => {
+    const token = await getGazeToken(courseId, force);
+    const headers = new Headers(init.headers);
+    if (token) headers.set("Authorization", `Bearer ${token}`);
+    return fetch(path, { ...init, headers });
+  };
+  const res = await send(false);
+  if (res.status !== 401) return res;
+  return send(true);
+}
 
 interface SessionCreateResult {
   ok: boolean;
@@ -11,16 +32,21 @@ interface SessionCreateResult {
 }
 
 export async function createGazeSession(
+  courseId: string,
   points: CalPoint[],
 ): Promise<SessionCreateResult> {
   ensureGazeAffinityCookie();
   try {
-    const res = await fetch("/gaze/session", {
+    const res = await gazeFetch(courseId, "/gaze/session", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ points }),
     });
-    const data = (await res.json()) as { session_id?: string };
+    // 1 phiên/user: tab khác đang theo dõi.
+    if (res.status === 409) return { ok: false, error: "session_active" };
+    if (res.status === 401 || res.status === 403)
+      return { ok: false, error: "unauthorized" };
+    const data = (await res.json().catch(() => ({}))) as { session_id?: string };
     if (data.session_id) return { ok: true, sessionId: data.session_id };
     return { ok: false, error: `session_${res.status}` };
   } catch {
@@ -36,6 +62,7 @@ interface SampleResult {
 }
 
 export async function submitCalibrationSample(
+  courseId: string,
   sessionId: string,
   imageBlob: Blob,
   pointId: string,
@@ -44,11 +71,18 @@ export async function submitCalibrationSample(
   form.append("image", imageBlob, "frame.jpg");
   form.append("point_id", pointId);
   try {
-    const res = await fetch(`/gaze/session/${sessionId}/calibrate`, {
-      method: "POST",
-      body: form,
-    });
-    const data = (await res.json()) as { status?: string; count?: number };
+    const res = await gazeFetch(
+      courseId,
+      `/gaze/session/${sessionId}/calibrate`,
+      { method: "POST", body: form },
+    );
+    if (res.status === 429) {
+      return { ok: false, status: "rate_limited", error: "http_429" };
+    }
+    const data = (await res.json().catch(() => ({}))) as {
+      status?: string;
+      count?: number;
+    };
     return {
       ok: res.ok,
       status: data.status,
@@ -65,9 +99,14 @@ interface TrainResult {
   error?: string;
 }
 
-export async function trainGazeSession(sessionId: string): Promise<TrainResult> {
+export async function trainGazeSession(
+  courseId: string,
+  sessionId: string,
+): Promise<TrainResult> {
   try {
-    const res = await fetch(`/gaze/session/${sessionId}/train`, { method: "POST" });
+    const res = await gazeFetch(courseId, `/gaze/session/${sessionId}/train`, {
+      method: "POST",
+    });
     const data = (await res.json().catch(() => ({}))) as { status?: string };
     if (data.status === "ok") return { ok: true };
     if (data.status === "insufficient_samples")
@@ -78,33 +117,53 @@ export async function trainGazeSession(sessionId: string): Promise<TrainResult> 
   }
 }
 
-export function deleteGazeSession(sessionId: string): void {
+export function deleteGazeSession(courseId: string, sessionId: string): void {
   try {
-    void fetch(`/gaze/session/${encodeURIComponent(sessionId)}`, { method: "DELETE" }).catch(() => {});
+    void gazeFetch(courseId, `/gaze/session/${encodeURIComponent(sessionId)}`, {
+      method: "DELETE",
+      // keepalive để request sống qua pagehide/đóng tab.
+      keepalive: true,
+    }).catch(() => {});
   } catch {
     /* ignore */
   }
 }
 
-export async function checkFace(imageBlob: Blob): Promise<{ ok: boolean; error?: string }> {
-  const session = await createGazeSession([{ id: "check", x: 0.5, y: 0.5 }]);
-  if (!session.ok || !session.sessionId) return { ok: false, error: "network_error" };
+export async function checkFace(
+  courseId: string,
+  imageBlob: Blob,
+): Promise<{ ok: boolean; error?: string }> {
+  const session = await createGazeSession(courseId, [{ id: "check", x: 0.5, y: 0.5 }]);
+  if (!session.ok || !session.sessionId) {
+    return { ok: false, error: session.error ?? "network_error" };
+  }
   try {
-    const r = await submitCalibrationSample(session.sessionId, imageBlob, "check");
+    const r = await submitCalibrationSample(
+      courseId,
+      session.sessionId,
+      imageBlob,
+      "check",
+    );
     if (r.status === "accepted") return { ok: true };
     if (r.status === "no_face") return { ok: false, error: "no_face" };
     return { ok: false, error: r.status === "invalid_image" ? "invalid_image" : "network_error" };
   } finally {
-    deleteGazeSession(session.sessionId);
+    deleteGazeSession(courseId, session.sessionId);
   }
 }
 
 // Lưu / khôi phục model hiệu chỉnh (.ubj)
 
 /** Tải model .ubj của session (binary) từ gaze service. */
-export async function downloadGazeModel(sessionId: string): Promise<Uint8Array | null> {
+export async function downloadGazeModel(
+  courseId: string,
+  sessionId: string,
+): Promise<Uint8Array | null> {
   try {
-    const res = await fetch(`/gaze/session/${encodeURIComponent(sessionId)}/model`);
+    const res = await gazeFetch(
+      courseId,
+      `/gaze/session/${encodeURIComponent(sessionId)}/model`,
+    );
     if (!res.ok) return null;
     return new Uint8Array(await res.arrayBuffer());
   } catch {

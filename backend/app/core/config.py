@@ -192,6 +192,12 @@ class Settings(BaseSettings):
             raise ValueError("GAZE_FPS phải nằm trong khoảng 1..60")
         return value
 
+    # Bí mật chia sẻ với gaze service để ký token ngắn hạn cho /gaze/*.
+    # Compose truyền GAZE_TOKEN_SECRET; rỗng thì backend không cấp token và
+    # gaze service fail-fast lúc khởi động.
+    gaze_token_secret: str = ""
+    gaze_token_ttl_seconds: int = 900
+
     # Ngưỡng dwell để phân loại một lượt xem là "đủ ngưỡng". Mặc định vẫn
     # hiển thị mọi lượt xem (kể cả ngắn hơn ngưỡng); giá trị này dùng cho
     # badge/filter "Chỉ lượt >= ngưỡng" trong tab Trực quan hoá.

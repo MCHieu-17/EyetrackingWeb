@@ -53,7 +53,7 @@ function subscribeViewport(): () => void {
   };
 }
 
-type CalibrationPhase = "idle" | "calibrating" | "sending" | "training";
+type CalibrationPhase = "idle" | "calibrating" | "sending" | "training" | "blocked";
 
 export interface CalibrationEngine {
   points: CalPoint[];
@@ -71,6 +71,8 @@ export interface CalibrationEngine {
   handleDotClick: () => Promise<void>;
   reset: () => void;
   retrain: () => Promise<void>;
+  /** Thử mở lại phiên gaze (dùng khi tab khác đang giữ phiên / lỗi token). */
+  retrySession: () => void;
 }
 
 const ERROR_TEXT: Record<string, string> = {
@@ -79,9 +81,16 @@ const ERROR_TEXT: Record<string, string> = {
   no_camera: "Camera không khả dụng — hãy cho phép camera rồi tải lại trang.",
   network_error: "Không kết nối được dịch vụ AI — kiểm tra kết nối rồi bấm lại.",
   insufficient: "Chưa đủ mẫu cho điểm này — hãy bấm lại và giữ nhìn vào chấm.",
+  session_active:
+    "Tài khoản đang được theo dõi điểm nhìn ở một tab khác. Đóng tab kia rồi bấm “Thử lại”.",
+  unauthorized:
+    "Phiên đăng nhập đã hết hạn hoặc bạn chưa đăng ký khoá học. Tải lại trang để đăng nhập lại.",
+  rate_limited: "Máy chủ đang bận — chờ vài giây rồi bấm lại.",
 };
 
 interface UseCalibrationOptions {
+  /** Khoá học đang hiệu chỉnh; dùng để xin token ngắn hạn cho gaze service. */
+  courseId: string;
   /** Gọi khi train thành công. */
   onComplete: () => void;
   /** Lưu lên Postgres theo device (chỉ học viên). Mặc định true. */
@@ -95,6 +104,7 @@ interface UseCalibrationOptions {
 }
 
 export function useCalibration({
+  courseId,
   onComplete,
   persistToBackend = true,
   paused = false,
@@ -160,18 +170,28 @@ export function useCalibration({
   // epoch đã tăng trong render nên phiên cũ không còn được coi là hợp lệ.
   useEffect(() => {
     if (!paused || !session) return;
-    deleteGazeSession(session.id);
-  }, [paused, session]);
+    deleteGazeSession(courseId, session.id);
+  }, [paused, session, courseId]);
+
+  // Đóng tab/back ra khỏi site: giải phóng phiên gaze ngay thay vì để server
+  // giữ model tới hết TTL (best-effort; SPA navigation không kích hoạt).
+  useEffect(() => {
+    if (!session) return;
+    const sessionId = session.id;
+    const onPageHide = () => deleteGazeSession(courseId, sessionId);
+    window.addEventListener("pagehide", onPageHide);
+    return () => window.removeEventListener("pagehide", onPageHide);
+  }, [session, courseId]);
 
   useEffect(() => {
     // Chỉ tạo phiên khi đã biết kích thước màn hình (tránh tạo phiên với điểm mặc định).
     // Pause (display guard) thì tuyệt đối không tạo phiên mới.
     if (!viewport || paused) return;
     let cancelled = false;
-    createGazeSession(points)
+    createGazeSession(courseId, points)
       .then((res) => {
         if (cancelled) {
-          if (res.ok && res.sessionId) deleteGazeSession(res.sessionId);
+          if (res.ok && res.sessionId) deleteGazeSession(courseId, res.sessionId);
           return;
         }
         if (res.ok && res.sessionId) {
@@ -179,13 +199,23 @@ export function useCalibration({
           setIdx(0);
           setError(null);
           setPhase("calibrating");
+          return;
         }
+        // 409 (tab khác đang giữ phiên), token bị từ chối hoặc lỗi mạng:
+        // dừng ở trạng thái chờ, không âm thầm thử lại để tránh spam GPU.
+        setSession(null);
+        setError(
+          res.error === "session_active" || res.error === "unauthorized"
+            ? ERROR_TEXT[res.error]
+            : "Không mở được phiên theo dõi điểm nhìn — kiểm tra kết nối rồi bấm “Thử lại”.",
+        );
+        setPhase("blocked");
       })
       .catch(() => {});
     return () => {
       cancelled = true;
     };
-  }, [points, viewport, sessionNonce, paused, epoch]);
+  }, [courseId, points, viewport, sessionNonce, paused, epoch]);
 
   useEffect(() => {
     let cancelled = false;
@@ -212,14 +242,22 @@ export function useCalibration({
   }, []);
 
   const reset = useCallback(() => {
-    if (session) deleteGazeSession(session.id);
+    if (session) deleteGazeSession(courseId, session.id);
     setSession(null);
     clearStoredGazeSession();
     setError(null);
     setIdx(0);
     setPhase("idle");
     setSessionNonce((v) => v + 1);
-  }, [session]);
+  }, [session, courseId]);
+
+  const retrySession = useCallback(() => {
+    setSession(null);
+    setError(null);
+    setIdx(0);
+    setPhase("idle");
+    setSessionNonce((v) => v + 1);
+  }, []);
 
   const captureFrame = useCallback(async (): Promise<Blob | null> => {
     const video = videoRef.current;
@@ -256,7 +294,7 @@ export function useCalibration({
       return;
     }
     setPhase("training");
-    const trained = await trainGazeSession(activeSession.id);
+    const trained = await trainGazeSession(courseId, activeSession.id);
     // Guard có thể bật trong lúc train: không lưu model, không chuyển trang.
     if (
       pausedRef.current ||
@@ -285,7 +323,7 @@ export function useCalibration({
     );
     if (persistToBackend) {
       // Lưu model .ubj để lần sau khôi phục không cần hiệu chỉnh lại
-      const model = await downloadGazeModel(activeSession.id);
+      const model = await downloadGazeModel(courseId, activeSession.id);
       if (model) {
         await saveCalibrationToBackend({
           deviceFingerprint: getDeviceFingerprint(),
@@ -299,7 +337,7 @@ export function useCalibration({
       }
     }
     onCompleteRef.current();
-  }, [session, epoch, reset, persistToBackend, points]);
+  }, [courseId, session, epoch, reset, persistToBackend, points]);
 
   const handleDotClick = useCallback(async () => {
     if (
@@ -335,11 +373,20 @@ export function useCalibration({
         failed = "no_camera";
         break;
       }
-      const result = await submitCalibrationSample(activeSessionId, frame, point.id);
+      const result = await submitCalibrationSample(
+        courseId,
+        activeSessionId,
+        frame,
+        point.id,
+      );
       if (pausedRef.current || epochRef.current !== session.epoch) return;
       if (result.status === "accepted") {
         accepted += 1;
-      } else if (result.status === "no_face" || result.status === "invalid_image") {
+      } else if (
+        result.status === "no_face" ||
+        result.status === "invalid_image" ||
+        result.status === "rate_limited"
+      ) {
         failed = result.status;
         break;
       } else {
@@ -374,12 +421,20 @@ export function useCalibration({
     paused,
     session,
     epoch,
+    courseId,
   ]);
 
   // UI chỉ coi phiên là sẵn sàng khi phiên đó thuộc epoch hiện tại. Khi pause
   // (hoặc ngay sau unpause, trước khi phiên mới về) mọi thứ hiển thị như idle.
+  // `blocked` không có phiên nhưng vẫn phải hiện banner thay vì về idle.
   const hasValidSession = !paused && session !== null && session.epoch === epoch;
-  const displayPhase: CalibrationPhase = hasValidSession ? phase : "idle";
+  const displayPhase: CalibrationPhase = paused
+    ? "idle"
+    : phase === "blocked"
+      ? "blocked"
+      : hasValidSession
+        ? phase
+        : "idle";
   const displayStep = hasValidSession ? idx : 0;
   const progress =
     ((displayStep + (displayPhase === "training" ? 1 : 0)) / total) * 100;
@@ -400,5 +455,6 @@ export function useCalibration({
     handleDotClick,
     reset,
     retrain: finish,
+    retrySession,
   };
 }

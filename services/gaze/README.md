@@ -95,6 +95,13 @@ python -m venv .venv
 | POST | `/session/{sid}/import` | Nạp model `.ubj` đã lưu |
 | WS | `/session/{sid}/stream` | Gửi frame, nhận tọa độ gaze |
 
+Mọi endpoint `/session*` yêu cầu token HMAC do backend cấp
+(`POST /api/courses/{courseId}/gaze-token`, TTL 15 phút). HTTP gửi
+`Authorization: Bearer <token>`; WebSocket gửi token qua
+`Sec-WebSocket-Protocol` (server echo lại khi accept). Thiếu/sai/hết hạn token
+→ HTTP `401`; WS đóng `1008`. `/health` và `/ready` công khai. Token được
+verify offline bằng `GAZE_TOKEN_SECRET` (không gọi backend theo frame).
+
 ### Tạo session
 
 ```json
@@ -107,7 +114,9 @@ python -m venv .venv
 ```
 
 Tối đa 64 điểm/session (và `MAX_POINTS`), ID không trùng. `POST /session` trả
-`{"session_id": "..."}` và 503 khi vượt `MAX_SESSIONS`.
+`{"session_id": "..."}` và 503 khi vượt `MAX_SESSIONS`. Mỗi `uid` trong token
+chỉ mở `MAX_SESSIONS_PER_USER` phiên (mặc định 1): tab thứ hai nhận `409`
+`gaze_session_active`, `403` khi phiên thuộc user khác.
 
 ### Thu mẫu và train
 
@@ -209,6 +218,8 @@ WebSocket close:
 | `CPU_WORKERS` | `2` | Số thread CPU stage (decode + landmarker ONNX ~10 ms/frame/thread khi tải thật); 1..8 |
 | `WEIGHTS_DIR` | `/app/weights` | Volume weights runtime (`face_landmarker.task` chỉ để export, `*.onnx`) |
 | `MAX_SESSIONS` | `100` | Session đồng thời |
+| `MAX_SESSIONS_PER_USER` | `1` | Phiên tối đa cho một `uid` (tab thứ hai → 409) |
+| `GAZE_TOKEN_SECRET` | **bắt buộc** | Bí mật chia sẻ với backend để verify token `/gaze/*` (>=16 ký tự); thiếu → fail-fast |
 | `SESSION_TTL_SECONDS` | `1800` | TTL session không hoạt động |
 | `MAX_POINTS` | `64` | Điểm calibration tối đa |
 | `MAX_SAMPLES_PER_POINT` | `50` | Mẫu giữ lại/point |

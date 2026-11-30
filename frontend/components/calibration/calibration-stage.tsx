@@ -7,7 +7,18 @@ import { cn } from "@/lib/utils";
 import type { CalibrationEngine } from "@/hooks/use-calibration";
 
 export function CalibrationStage({ engine }: { engine: CalibrationEngine }) {
-  const { current, step, total, phase, busy, error, progress, attachVideo, handleDotClick } = engine;
+  const {
+    current,
+    step,
+    total,
+    phase,
+    busy,
+    error,
+    progress,
+    attachVideo,
+    handleDotClick,
+    retrySession,
+  } = engine;
 
   return (
     <div className="gaze-display-locked relative h-dvh overflow-hidden bg-[#111210] text-white">
@@ -19,6 +30,29 @@ export function CalibrationStage({ engine }: { engine: CalibrationEngine }) {
         aria-hidden="true"
         className="pointer-events-none fixed -left-[9999px] top-0 h-px w-px opacity-0"
       />
+
+      {phase === "blocked" && (
+        <div className="absolute inset-0 z-40 flex items-center justify-center p-6">
+          <div className="w-full max-w-md rounded-[24px] border border-white/10 bg-[#1a1c19] p-6 text-center shadow-[0_24px_60px_rgba(0,0,0,0.45)]">
+            <h2 className="text-lg font-semibold text-white">
+              Không mở được phiên theo dõi điểm nhìn
+            </h2>
+            <p
+              role="alert"
+              className="mt-3 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm leading-6 text-white/80"
+            >
+              {error}
+            </p>
+            <button
+              type="button"
+              onClick={retrySession}
+              className="mt-5 inline-flex items-center justify-center rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-black transition hover:bg-white/90 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-white/30"
+            >
+              Thử lại
+            </button>
+          </div>
+        </div>
+      )}
 
       {(phase === "calibrating" || phase === "sending" || phase === "idle") && (
         <button
@@ -48,6 +82,7 @@ export function CalibrationStage({ engine }: { engine: CalibrationEngine }) {
       <div
         className={cn(
           "pointer-events-none absolute inset-x-0 z-30 flex justify-center p-3 sm:p-5",
+          phase === "blocked" && "hidden",
           current.y < 0.5 ? "bottom-0" : "top-0",
         )}
       >
