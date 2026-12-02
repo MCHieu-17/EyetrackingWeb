@@ -11,6 +11,17 @@ import { ReaderSlideControls } from "./reader-slide-controls";
 import { ReaderTopbar } from "./reader-topbar";
 import { allLessons, getNextLesson, isAtLastSlide } from "./reader-helpers";
 
+/**
+ * Trạng thái giới hạn thời gian tối thiểu mỗi slide (cờ cấp khóa).
+ * Không truyền (bản xem trước của giáo viên) nghĩa là chuyển slide tự do.
+ */
+export interface SlideDwellState {
+  canGoForward: boolean;
+  canGoBackward: boolean;
+  remainingSeconds: number;
+  totalSeconds: number;
+}
+
 interface ReaderFrameProps {
   courseTitle: string;
   modules: ModuleItem[];
@@ -31,6 +42,8 @@ interface ReaderFrameProps {
   onNextSlide: () => void;
   preview?: boolean;
   interactive?: boolean;
+  /** Giới hạn thời gian tối thiểu mỗi slide; null/undefined = không áp dụng. */
+  slideDwell?: SlideDwellState | null;
   gazeSource?: "real" | "off" | "simulated" | null;
   calibrationRequired?: boolean;
   banners?: ReactNode;
@@ -68,6 +81,7 @@ export function ReaderFrame({
   onNextSlide,
   preview = false,
   interactive = true,
+  slideDwell = null,
   gazeSource = null,
   calibrationRequired = true,
   banners,
@@ -244,6 +258,10 @@ export function ReaderFrame({
               total={total}
               atLast={atLast}
               nextLesson={nextLesson}
+              canGoForward={slideDwell?.canGoForward ?? true}
+              canGoBackward={slideDwell?.canGoBackward ?? true}
+              dwellRemainingSeconds={slideDwell?.remainingSeconds ?? 0}
+              dwellTotalSeconds={slideDwell?.totalSeconds ?? 0}
               onPrevSlide={onPrevSlide}
               onNextSlide={onNextSlide}
               onSelectLesson={selectLesson}

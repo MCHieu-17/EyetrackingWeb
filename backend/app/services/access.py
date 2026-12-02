@@ -25,18 +25,14 @@ def validate_uuid(value: str, detail: str = "Không tìm thấy bài học") -> 
 async def can_manage_course(
     db: AsyncSession, course: Course, user: User
 ) -> bool:
-    """True nếu user là admin hoặc chủ khóa học."""
-    del db
+    """True nếu user là admin, chủ khóa hoặc giáo viên được phân công.
+
+    Giáo viên trong `course_teachers` là đồng chủ khóa: có toàn quyền quản lý
+    như `courses.owner_id` (nội dung, publish, học viên, xoá khóa).
+    """
     if "admin" in user.role_codes:
         return True
-    return course.owner_id == user.id
-
-
-async def can_access_course(
-    db: AsyncSession, course: Course, user: User
-) -> bool:
-    """True nếu user quản lý khóa hoặc là giáo viên được phân công."""
-    if await can_manage_course(db, course, user):
+    if course.owner_id == user.id:
         return True
     if "teacher" not in user.role_codes:
         return False
@@ -45,6 +41,13 @@ async def can_access_course(
         CourseTeacher.teacher_id == user.id,
     )
     return (await db.execute(stmt)).scalar_one_or_none() is not None
+
+
+async def can_access_course(
+    db: AsyncSession, course: Course, user: User
+) -> bool:
+    """True nếu user quản lý khóa (admin, chủ khóa hoặc GV được phân công)."""
+    return await can_manage_course(db, course, user)
 
 
 def course_access_key(user_id: str, course_id: str) -> str:

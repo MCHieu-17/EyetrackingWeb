@@ -240,7 +240,7 @@ Thread cap (`OMP/MKL/OPENBLAS/NUMEXPR=1`) được `entrypoint.sh` set mặc đ�
 ## Capacity (RTX 3060, 1 GPU, 15 FPS/phiên)
 
 Đo bằng `benchmarks/gaze/standalone.sh` (ảnh 480px, fp16, `GPU_BATCH=8`). Kết quả:
-`benchmarks/baseline/post-landmarker-onnx/` (so với `post-onnx/` và `pre-onnx/`).
+`benchmarks/baseline/post-landmarker-onnx/` (so với `post-onnx/` và `pre-onnx/`). Nguồn lịch sử ở commit `c715e4a8c732dbdef631ad82f9b0baf1589bc466`.
 
 | Chỉ số | BlazeFace + torch | FaceLandmarker MediaPipe CPU | Landmarker ONNX GPU |
 |---|---:|---:|---:|

@@ -1,0 +1,209 @@
+{
+  "metrics": {
+    "http_req_sending": {
+      "values": {
+        "p(90)": 0.0467078,
+        "p(95)": 0.0467654,
+        "p(99)": 0.046811479999999996,
+        "avg": 0.04202066666666667,
+        "min": 0.032992,
+        "med": 0.046247,
+        "max": 0.046823
+      },
+      "type": "trend",
+      "contains": "time"
+    },
+    "data_received": {
+      "type": "counter",
+      "contains": "data",
+      "values": {
+        "count": 16159,
+        "rate": 25514.674839682764
+      }
+    },
+    "http_req_blocked": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "p(99)": 0.10347028,
+        "avg": 0.04284733333333334,
+        "min": 0.011444,
+        "med": 0.011756,
+        "max": 0.105342,
+        "p(90)": 0.0866248,
+        "p(95)": 0.0959834
+      }
+    },
+    "http_req_tls_handshaking": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "avg": 0,
+        "min": 0,
+        "med": 0,
+        "max": 0,
+        "p(90)": 0,
+        "p(95)": 0,
+        "p(99)": 0
+      }
+    },
+    "http_req_duration": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "p(99)": 10.555798379999999,
+        "avg": 9.63683,
+        "min": 7.949835,
+        "med": 10.401712,
+        "max": 10.558943,
+        "p(90)": 10.5274968,
+        "p(95)": 10.543219899999999
+      }
+    },
+    "http_req_duration{expected_response:true}": {
+      "values": {
+        "avg": 9.63683,
+        "min": 7.949835,
+        "med": 10.401712,
+        "max": 10.558943,
+        "p(90)": 10.5274968,
+        "p(95)": 10.543219899999999,
+        "p(99)": 10.555798379999999
+      },
+      "type": "trend",
+      "contains": "time"
+    },
+    "iterations": {
+      "type": "counter",
+      "contains": "default",
+      "values": {
+        "count": 3,
+        "rate": 4.736928307385871
+      }
+    },
+    "http_req_receiving": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "med": 0.135344,
+        "max": 0.281716,
+        "p(90)": 0.25244160000000004,
+        "p(95)": 0.2670788,
+        "p(99)": 0.27878856,
+        "avg": 0.158385,
+        "min": 0.058095
+      }
+    },
+    "http_reqs": {
+      "type": "counter",
+      "contains": "default",
+      "values": {
+        "count": 3,
+        "rate": 4.736928307385871
+      }
+    },
+    "http_req_failed": {
+      "type": "rate",
+      "contains": "default",
+      "values": {
+        "fails": 3,
+        "rate": 0,
+        "passes": 0
+      }
+    },
+    "http_req_waiting": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "min": 7.767668,
+        "med": 10.073749,
+        "max": 10.467856,
+        "p(90)": 10.389034599999999,
+        "p(95)": 10.4284453,
+        "p(99)": 10.45997386,
+        "avg": 9.436424333333333
+      }
+    },
+    "data_sent": {
+      "contains": "data",
+      "values": {
+        "count": 1158,
+        "rate": 1828.4543266509463
+      },
+      "type": "counter"
+    },
+    "iteration_duration": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "p(99)": 211.98663626,
+        "avg": 211.01352800000004,
+        "min": 209.178467,
+        "med": 211.873165,
+        "max": 211.988952,
+        "p(90)": 211.9657946,
+        "p(95)": 211.9773733
+      }
+    },
+    "http_req_connecting": {
+      "contains": "time",
+      "values": {
+        "max": 0.074426,
+        "p(90)": 0.059540800000000005,
+        "p(95)": 0.0669834,
+        "p(99)": 0.07293748,
+        "avg": 0.02480866666666667,
+        "min": 0,
+        "med": 0
+      },
+      "type": "trend"
+    },
+    "checks": {
+      "type": "rate",
+      "contains": "default",
+      "values": {
+        "passes": 3,
+        "fails": 0,
+        "rate": 1
+      },
+      "thresholds": {
+        "rate==1": {
+          "ok": true
+        }
+      }
+    }
+  },
+  "root_group": {
+    "checks": [
+      {
+        "name": "GET /api/courses/:id status",
+        "path": "::GET /api/courses/:id status",
+        "id": "ba61b95cef93ae874894048b836744af",
+        "passes": 3,
+        "fails": 0
+      }
+    ],
+    "name": "",
+    "path": "",
+    "id": "d41d8cd98f00b204e9800998ecf8427e",
+    "groups": []
+  },
+  "options": {
+    "summaryTrendStats": [
+      "avg",
+      "min",
+      "med",
+      "max",
+      "p(90)",
+      "p(95)",
+      "p(99)"
+    ],
+    "summaryTimeUnit": "",
+    "noColor": true
+  },
+  "state": {
+    "testRunDurationMs": 633.321808,
+    "isStdOutTTY": false,
+    "isStdErrTTY": false
+  }
+}

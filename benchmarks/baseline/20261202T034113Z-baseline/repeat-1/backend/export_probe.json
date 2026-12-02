@@ -1,0 +1,40 @@
+{
+  "database": "eyetracking_bench",
+  "samples": 100000,
+  "views": 20,
+  "single_export": {
+    "lines": 100002,
+    "bytes": 89962639,
+    "wall_ms": 1529.5,
+    "pages": 120,
+    "page_p50_ms": 2.19,
+    "page_p95_ms": 2.39,
+    "peak_rss_mib": 83.8,
+    "rss_delta_mib": 1.1
+  },
+  "concurrent_export": {
+    "exports": 5,
+    "wall_ms": 7702.5,
+    "min_lines": 100002,
+    "min_bytes": 89962639,
+    "page_p50_ms": 10.12,
+    "page_p95_ms": 33.39,
+    "idle_in_transaction_max": 0,
+    "idle_in_transaction_max_seconds": 0.0
+  },
+  "gaze_page": {
+    "p50_ms": 10.28,
+    "p95_ms": 10.87,
+    "seq_scan_gaze_samples": false
+  },
+  "legacy": {
+    "gaze_offset": 50000,
+    "gaze_offset_p50_ms": 31.53,
+    "gaze_offset_p95_ms": 32.62,
+    "export_first_p50_ms": 21.69,
+    "export_first_p95_ms": 22.14,
+    "export_after_p50_ms": 12.99,
+    "export_after_p95_ms": 13.43
+  },
+  "export_page_seq_scan": false
+}

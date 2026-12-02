@@ -344,11 +344,47 @@ async def main(output: Path) -> None:
                         else "SLIDE_NO_LABEL",
                     )
 
+            draft_id = uuid.uuid4()
+            draft_module_id = uuid.uuid4()
+            draft_asset_id = uuid.uuid4()
+            draft_lesson_id = uuid.uuid4()
+            await conn.execute(
+                "INSERT INTO courses (id, owner_id, created_by, title, description, status, "
+                " require_calibration) VALUES ($1, $2, $2, $3, 'Xuất bản PDF E2E', 'draft', false)",
+                draft_id, teacher["id"], f"{PREFIX} Ready to publish",
+            )
+            draft_key = f"e2e/{draft_id}.pdf"
+            (media_dir / draft_key).write_bytes(pdf)
+            await conn.execute(
+                "INSERT INTO media_assets (id, course_id, storage_backend, object_key, sha256, "
+                " mime_type, byte_size, state, page_count, source_format) "
+                "SELECT $1, $2, storage_backend, $3, sha256, mime_type, byte_size, state, "
+                " page_count, source_format FROM media_assets WHERE id = $4",
+                draft_asset_id, draft_id, draft_key, asset_id,
+            )
+            await conn.execute(
+                "INSERT INTO course_modules (id, course_id, title, position) "
+                "VALUES ($1, $2, 'Chương E2E', 0)",
+                draft_module_id, draft_id,
+            )
+            await conn.execute(
+                "INSERT INTO lessons (id, module_id, title, kind, position, pdf_asset_id) "
+                "VALUES ($1, $2, 'PDF xuất bản E2E', 'lesson', 0, $3)",
+                draft_lesson_id, draft_module_id, draft_asset_id,
+            )
+            await conn.execute(
+                "INSERT INTO slides (id, lesson_id, position, page_number, title, transcript, "
+                " index_status) SELECT gen_random_uuid(), $1, position, page_number, title, "
+                " transcript, index_status FROM slides WHERE lesson_id = $2",
+                draft_lesson_id, lesson_id,
+            )
+
             output.parent.mkdir(parents=True, exist_ok=True)
             output.write_text(
                 json.dumps(
                     {
                         "course_id": str(course_id),
+                        "draft_id": str(draft_id),
                         "module_id": str(module_id),
                         "lesson_id": str(lesson_id),
                         "quiz_id": str(quiz_id),

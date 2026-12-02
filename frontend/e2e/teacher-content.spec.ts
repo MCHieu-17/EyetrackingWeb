@@ -1,12 +1,13 @@
 import { expect, test } from "@playwright/test";
-import { deleteCourse, login } from "./support/fixtures";
+import { authenticate, deleteCourse } from "./support/fixtures";
 
 test("teacher tạo khóa, thêm chương/bài và thấy checklist xuất bản", async ({
   page,
   request,
 }) => {
   const title = `E2E Draft ${Date.now()}`;
-  await login(page, "teacher@school.edu.vn");
+  await authenticate(page, request, "teacher");
+  await page.goto("/teacher");
   await expect(page).toHaveURL(/\/teacher/);
 
   await page.getByRole("link", { name: "Tạo khóa học" }).click();
@@ -75,6 +76,32 @@ test("teacher tạo khóa, thêm chương/bài và thấy checklist xuất bản
   await chatbotToggle.click();
   await expect(
     page.getByText("Đã bật trợ lý học tập cho khóa học."),
+  ).toBeVisible();
+
+  // Giới hạn thời gian mỗi slide: bật -> chỉnh số giây -> tắt.
+  const dwellToggle = page.getByRole("switch", {
+    name: "Bắt buộc xem đủ thời gian mỗi slide cho cả khóa học",
+  });
+  await expect(dwellToggle).toBeVisible();
+  await expect(dwellToggle).not.toBeChecked();
+  await dwellToggle.click();
+  await expect(
+    page.getByText("Đã bật: mỗi slide giữ tối thiểu 15 giây."),
+  ).toBeVisible();
+
+  const dwellSeconds = page.getByRole("spinbutton", {
+    name: "Số giây tối thiểu phải ở lại mỗi slide",
+  });
+  await expect(dwellSeconds).toBeEnabled();
+  await dwellSeconds.fill("2");
+  await dwellSeconds.press("Enter");
+  await expect(
+    page.getByText("Đã lưu thiết lập thời gian mỗi slide."),
+  ).toBeVisible();
+
+  await dwellToggle.click();
+  await expect(
+    page.getByText("Đã tắt giới hạn thời gian mỗi slide."),
   ).toBeVisible();
 
   await page.getByRole("link", { name: "Học viên" }).click();

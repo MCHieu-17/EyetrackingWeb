@@ -29,6 +29,21 @@ FROM users u
 WHERE lower(u.email) = lower('teacher@school.edu.vn')
 ON CONFLICT (user_id) DO NOTHING;
 
+-- GIÁO VIÊN THỨ HAI (đích phân công khóa học trong dev/E2E)
+INSERT INTO users (email, password_hash, role, status, full_name, gender)
+VALUES (
+    'teacher2@school.edu.vn',
+    '$2b$12$1q/iiUi4DF25DxUvlvyt5uUDwDBsEpGbTj5SqkEudV9QZCQhwYDoq',
+    'teacher', 'active', 'Giáo Viên Hai', 'male'
+)
+ON CONFLICT (lower(email)) DO NOTHING;
+
+INSERT INTO teacher_profiles (user_id, teacher_code, department)
+SELECT u.id, 'GV0002', 'Khoa Kinh Tế'
+FROM users u
+WHERE lower(u.email) = lower('teacher2@school.edu.vn')
+ON CONFLICT (user_id) DO NOTHING;
+
 -- SINH VIÊN
 INSERT INTO users (email, password_hash, role, status, full_name, gender)
 VALUES (

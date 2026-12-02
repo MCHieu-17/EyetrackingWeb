@@ -25,6 +25,7 @@ from app.schemas.course import (
     CourseRequireCalibrationIn,
     CourseShowCameraPreviewIn,
     CourseShowChatbotIn,
+    CourseSlideDwellIn,
     CourseUpdateIn,
     ModuleNodeOut,
     StudentDirectoryOut,
@@ -107,6 +108,9 @@ async def create_course(
         show_camera_preview=body.show_camera_preview,
         require_calibration=body.require_calibration,
         show_chatbot=body.show_chatbot,
+        slide_min_dwell_enabled=body.slide_min_dwell_enabled,
+        slide_min_dwell_seconds=body.slide_min_dwell_seconds,
+        slide_min_dwell_scope=body.slide_min_dwell_scope,
     )
     await db.commit()
     await db.refresh(course)
@@ -126,6 +130,9 @@ async def create_course(
         show_camera_preview=course.show_camera_preview,
         require_calibration=course.require_calibration,
         show_chatbot=course.show_chatbot,
+        slide_min_dwell_enabled=course.slide_min_dwell_enabled,
+        slide_min_dwell_seconds=course.slide_min_dwell_seconds,
+        slide_min_dwell_scope=course.slide_min_dwell_scope,
     )
 
 
@@ -148,6 +155,9 @@ async def update_course(
         show_camera_preview=data.get("show_camera_preview"),
         require_calibration=data.get("require_calibration"),
         show_chatbot=data.get("show_chatbot"),
+        slide_min_dwell_enabled=data.get("slide_min_dwell_enabled"),
+        slide_min_dwell_seconds=data.get("slide_min_dwell_seconds"),
+        slide_min_dwell_scope=data.get("slide_min_dwell_scope"),
         status=data.get("status"),
     )
     await db.commit()
@@ -170,6 +180,9 @@ async def update_course(
         show_camera_preview=course.show_camera_preview,
         require_calibration=course.require_calibration,
         show_chatbot=course.show_chatbot,
+        slide_min_dwell_enabled=course.slide_min_dwell_enabled,
+        slide_min_dwell_seconds=course.slide_min_dwell_seconds,
+        slide_min_dwell_scope=course.slide_min_dwell_scope,
     )
 
 
@@ -236,6 +249,41 @@ async def set_course_chatbot(
     course.updated_at = _now()
     await db.commit()
     return {"ok": True, "showChatbot": course.show_chatbot}
+
+
+@router.patch("/teacher/courses/{course_id}/slide-dwell", response_model=dict)
+async def set_course_slide_dwell(
+    course_id: str,
+    body: CourseSlideDwellIn,
+    user: User = Depends(require_roles("teacher", "admin")),
+    db: AsyncSession = Depends(get_db),
+):
+    """Bật/tắt + chỉnh thời gian tối thiểu phải ở lại một slide.
+
+    Một route cho cả ba trường (bật/tắt, số giây, hướng chặn) để UI lưu được
+    một lần chỉnh; gửi trường nào ghi trường đó, trường còn lại giữ nguyên.
+    """
+    course = await get_owned_course(db, course_id, user)
+    data = body.model_dump(exclude_unset=True)
+    enabled = data.get("slide_min_dwell_enabled")
+    seconds = data.get("slide_min_dwell_seconds")
+    scope = data.get("slide_min_dwell_scope")
+    if enabled is not None:
+        course.slide_min_dwell_enabled = enabled
+    if seconds is not None:
+        course.slide_min_dwell_seconds = seconds
+    if scope is not None:
+        course.slide_min_dwell_scope = scope
+    # Cache outline dùng `course.updated_at` trong key; bump để sinh viên
+    # refresh là thấy thiết lập mới thay vì bản cache 60s.
+    course.updated_at = _now()
+    await db.commit()
+    return {
+        "ok": True,
+        "slideMinDwellEnabled": course.slide_min_dwell_enabled,
+        "slideMinDwellSeconds": course.slide_min_dwell_seconds,
+        "slideMinDwellScope": course.slide_min_dwell_scope,
+    }
 
 
 @router.delete("/teacher/courses/{course_id}")

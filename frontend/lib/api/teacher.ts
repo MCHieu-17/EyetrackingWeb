@@ -7,6 +7,7 @@ import type {
   ModuleNode,
   StudentRow,
   SlideAdmin,
+  SlideDwellScope,
 } from "@/lib/types/domain";
 
 export interface CourseListQuery {
@@ -83,6 +84,18 @@ interface CourseWriteInput {
   requireCalibration?: boolean;
   /** Cờ cấp khóa: cho sinh viên dùng trợ lý học tập trong mọi bài của khóa. */
   showChatbot?: boolean;
+  /** Cờ cấp khóa: buộc sinh viên ở lại mỗi slide đủ N giây trước khi chuyển. */
+  slideMinDwellEnabled?: boolean;
+  /** Số giây tối thiểu phải ở lại một slide (1..600). */
+  slideMinDwellSeconds?: number;
+  /** Hướng chặn khi chuyển slide. */
+  slideMinDwellScope?: SlideDwellScope;
+}
+
+export interface SlideDwellPatch {
+  slideMinDwellEnabled?: boolean;
+  slideMinDwellSeconds?: number;
+  slideMinDwellScope?: SlideDwellScope;
 }
 
 export function createCourse(input: CourseWriteInput): Promise<TeacherCourse> {
@@ -150,6 +163,25 @@ export function setCourseChatbot(
   return apiFetch(`/api/teacher/courses/${courseId}/chatbot`, {
     method: "PATCH",
     body: { showChatbot },
+  });
+}
+
+/**
+ * Bật/tắt + chỉnh thời gian tối thiểu phải ở lại một slide.
+ * Gửi trường nào ghi trường đó; backend bump `updated_at` để bỏ cache outline.
+ */
+export function setCourseSlideDwell(
+  courseId: string,
+  patch: SlideDwellPatch,
+): Promise<{
+  ok: boolean;
+  slideMinDwellEnabled: boolean;
+  slideMinDwellSeconds: number;
+  slideMinDwellScope: SlideDwellScope;
+}> {
+  return apiFetch(`/api/teacher/courses/${courseId}/slide-dwell`, {
+    method: "PATCH",
+    body: patch,
   });
 }
 

@@ -1,9 +1,10 @@
 import { expect, test } from "@playwright/test";
-import { fixtures, login } from "./support/fixtures";
+import { authenticate, fixtures } from "./support/fixtures";
 
-test("student đọc slide, làm quiz và xem kết quả", async ({ page }) => {
+test("student đọc slide, làm quiz và xem kết quả", async ({ page, request }) => {
   const data = fixtures();
-  await login(page, "student@school.edu.vn");
+  await authenticate(page, request, "student");
+  await page.goto("/student");
   await expect(page).toHaveURL(/\/student/);
 
   await page.getByText(data.title, { exact: true }).first().click();

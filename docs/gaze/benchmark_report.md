@@ -5,7 +5,7 @@
 > (`tools/collect.py`, `tools/evaluate.py`, `benchmark/*.py`) **không** còn trong
 > repo này; lệnh `python tools/...` bên dưới chỉ chạy trong repo nghiên cứu đó.
 > Dữ liệu ảnh mặt và kết quả thô nằm ở `benchmarks/gaze/testdata/` (gitignored)
-> và `benchmarks/gaze/research-results/`.
+> và `benchmarks/gaze/research-results/` ở revision `c715e4a8c732dbdef631ad82f9b0baf1589bc466`.
 
 - Thời điểm đo: `2026-11-24T19:48:54`
 - Mã lần chạy: `20261124_194619`

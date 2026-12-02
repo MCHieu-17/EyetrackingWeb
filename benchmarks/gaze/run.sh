@@ -47,6 +47,7 @@ compose exec -T --user root gaze python /bench/gaze/ws_load.py \
   --url http://127.0.0.1:8000 \
   --image /fixtures/face_sample.jpg \
   --sessions "$sessions" --fps 15 --duration "$duration" \
+  --token-file "$(bench_path "$RUN_DIR/.runtime/tokens.json")" \
   --out "$(bench_path "$OUT/ws-load.json")"
 
 log "Gaze WS load client payload 480px/q0.78 (sessions=$sessions duration=$duration)"
@@ -55,6 +56,7 @@ compose exec -T --user root gaze python /bench/gaze/ws_load.py \
   --image /fixtures/face_sample.jpg \
   --width 480 --quality 0.78 \
   --sessions "$sessions" --fps 15 --duration "$duration" \
+  --token-file "$(bench_path "$RUN_DIR/.runtime/tokens.json")" \
   --out "$(bench_path "$OUT/ws-load-client.json")"
 
 echo "$OUT"

@@ -4,6 +4,8 @@
 
 export type CourseStatus = 'draft' | 'published' | 'archived';
 export type EnrollStatus = 'active' | 'completed' | 'dropped';
+/** Hướng chặn chuyển slide của thiết lập "phải xem đủ N giây mỗi slide". */
+export type SlideDwellScope = 'forward' | 'backward' | 'both';
 type LessonKind = 'lesson' | 'quiz';
 
 export interface TeacherCourse {
@@ -16,12 +18,15 @@ export interface TeacherCourse {
   attention: number | null;  // điểm tập trung TB; null = chưa đủ dữ liệu gaze
   sessions: number;          // count(learning_sessions)
   updatedAt: string;
-  isOwner?: boolean;          // admin hoặc chủ khóa học (quyền quản lý); false = GV được phân công
+  isOwner?: boolean;          // true = admin, chủ khóa hoặc GV được phân công (đồng chủ khóa)
   lessonCount?: number;       // số bài giảng (item) trong khóa
   showGazeDot?: boolean;      // cờ cấp khóa: cho SV thấy chấm điểm nhìn (mọi bài giảng + bài tập)
   showCameraPreview?: boolean; // cờ cấp khóa: cho SV thấy khung xem trước camera
   requireCalibration?: boolean; // cờ cấp khóa: bắt buộc hiệu chỉnh trước khi vào học
   showChatbot?: boolean;      // cờ cấp khóa: cho SV dùng trợ lý học tập
+  slideMinDwellEnabled?: boolean; // cờ cấp khóa: buộc ở lại mỗi slide đủ N giây
+  slideMinDwellSeconds?: number;  // số giây tối thiểu mỗi slide (1..600)
+  slideMinDwellScope?: SlideDwellScope; // hướng chặn khi chuyển slide
 }
 
 export interface LessonNode {
@@ -146,6 +151,10 @@ export interface CourseOutline {
   requireCalibration?: boolean;
   // Cờ cấp khóa: cho sinh viên dùng trợ lý học tập trong mọi bài của khóa.
   showChatbot?: boolean;
+  // Cờ cấp khóa: buộc ở lại mỗi slide ít nhất N giây trước khi chuyển.
+  slideMinDwellEnabled?: boolean;
+  slideMinDwellSeconds?: number;
+  slideMinDwellScope?: SlideDwellScope;
 }
 
 // Profile (users + student_profiles/teacher_profiles)

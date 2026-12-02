@@ -16,6 +16,7 @@ import { check, sleep } from 'k6';
 
 const BASE = (__ENV.BASE_URL || 'http://127.0.0.1:8101').replace(/\/$/, '');
 const scenario = __ENV.SCENARIO || 'enrollments';
+const thresholds = { checks: ['rate==1'] };
 const vus = Number(__ENV.VUS || 10);
 const iterations = Number(__ENV.ITERATIONS || 0);
 const duration = __ENV.DURATION || '30s';
@@ -28,8 +29,8 @@ const ids = fixtures.ids;
 const summaryTrendStats = ['avg', 'min', 'med', 'max', 'p(90)', 'p(95)', 'p(99)'];
 
 export const options = iterations > 0
-  ? { vus, iterations, summaryTrendStats }
-  : { vus, duration, summaryTrendStats };
+  ? { vus, iterations, summaryTrendStats, thresholds }
+  : { vus, duration, summaryTrendStats, thresholds };
 
 function headers(token, json = false) {
   const h = { Authorization: `Bearer ${token}`, 'X-Request-ID': `bench-${__VU}-${__ITER}` };
@@ -46,6 +47,7 @@ function call(path, opts, name, expected = [200]) {
   const res = http.request(opts.method || 'GET', `${BASE}${path}`, opts.body || null, {
     headers: opts.headers,
     tags: { endpoint: name, scenario },
+    responseCallback: http.expectedStatuses(...expected),
     timeout: opts.timeout || '60s',
   });
   check(res, {

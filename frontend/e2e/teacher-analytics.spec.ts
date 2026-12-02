@@ -1,9 +1,10 @@
 import { expect, test } from "@playwright/test";
-import { fixtures, login } from "./support/fixtures";
+import { authenticate, fixtures } from "./support/fixtures";
 
-test("teacher xem replay và tổng hợp từ dữ liệu gaze seed", async ({ page }) => {
+test("teacher xem replay và tổng hợp từ dữ liệu gaze seed", async ({ page, request }) => {
   const data = fixtures();
-  await login(page, "teacher@school.edu.vn");
+  await authenticate(page, request, "teacher");
+  await page.goto("/teacher");
   await expect(page).toHaveURL(/\/teacher/);
   await page.goto(
     `/teacher/courses/${data.course_id}?tab=visualization&mode=replay&visitId=${data.visit_id}`,

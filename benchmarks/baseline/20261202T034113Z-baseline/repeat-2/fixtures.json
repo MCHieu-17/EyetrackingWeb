@@ -1,0 +1,23 @@
+{
+  "counts": {
+    "users": 202,
+    "courses": 6,
+    "course_modules": 21,
+    "lessons": 105,
+    "slides": 540,
+    "aois": 243,
+    "enrollments": 400,
+    "course_visits": 419,
+    "learning_sessions": 1057,
+    "content_views": 19240,
+    "view_layouts": 160,
+    "gaze_samples": 3445200,
+    "chat_sessions": 200,
+    "chat_messages": 2000,
+    "quiz_attempts": 1000,
+    "gaze_calibrations": 100,
+    "background_jobs": 100
+  },
+  "pdf_sha256": "bf4dab9a094d5494ea09fee883e69e6d66e1d29ae8be59f3e558bf59f78f8cd9",
+  "scale": "baseline"
+}

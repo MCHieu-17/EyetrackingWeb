@@ -32,7 +32,10 @@ test.describe("auth và điều hướng theo vai trò", () => {
     await login(page, "admin@school.edu.vn");
     await expect(page).toHaveURL(/\/admin/);
     await expect(
-      page.getByRole("heading", { name: "Nâng cấp giáo viên" }),
+      page.getByRole("heading", { name: "Quản lý giáo viên" }),
     ).toBeVisible();
+    await expect(
+      page.getByRole("tab", { name: /Nâng cấp giáo viên/ }),
+    ).toHaveAttribute("aria-selected", "true");
   });
 });

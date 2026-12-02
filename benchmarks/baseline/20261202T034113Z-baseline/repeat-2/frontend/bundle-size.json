@@ -1,0 +1,509 @@
+{
+  "nextDir": "/home/hieu/Documents/NCKH Eyetracking/EyeLearning/benchmarks/results/before-refactor-20261202/repeat-2/frontend/.next",
+  "generatedAt": "2026-12-02T04:22:01.063Z",
+  "static": {
+    "files": 141,
+    "raw": 4250425,
+    "gzip": 2121953
+  },
+  "routes": {
+    "/_global-error": {
+      "jsFiles": [
+        "static/chunks/0ehjiuuxbbhq9.js"
+      ],
+      "cssFiles": [],
+      "jsRaw": 14377,
+      "jsGzip": 3655,
+      "cssRaw": 0,
+      "cssGzip": 0
+    },
+    "/_not-found": {
+      "jsFiles": [
+        "static/chunks/0ehjiuuxbbhq9.js",
+        "static/chunks/1e2nknr7s9jkg.js",
+        "static/chunks/3_4t_5crd2mc2.js",
+        "static/chunks/3evami4h8pp-k.js",
+        "static/chunks/3fwc2e69z2sr_.js",
+        "static/chunks/3g5it74r3oog4.js"
+      ],
+      "cssFiles": [
+        "static/chunks/31z5xxklt6j33.css"
+      ],
+      "jsRaw": 160310,
+      "jsGzip": 47174,
+      "cssRaw": 102955,
+      "cssGzip": 17408
+    },
+    "/account/change-password": {
+      "jsFiles": [
+        "static/chunks/0ehjiuuxbbhq9.js",
+        "static/chunks/0kovv9ikbuxsl.js",
+        "static/chunks/1e2nknr7s9jkg.js",
+        "static/chunks/3_4t_5crd2mc2.js",
+        "static/chunks/3evami4h8pp-k.js",
+        "static/chunks/3fwc2e69z2sr_.js",
+        "static/chunks/3g5it74r3oog4.js",
+        "static/chunks/3xotwj4jek870.js"
+      ],
+      "cssFiles": [
+        "static/chunks/31z5xxklt6j33.css"
+      ],
+      "jsRaw": 216061,
+      "jsGzip": 66571,
+      "cssRaw": 102955,
+      "cssGzip": 17408
+    },
+    "/account/login": {
+      "jsFiles": [
+        "static/chunks/0ehjiuuxbbhq9.js",
+        "static/chunks/10r8q2rky5x56.js",
+        "static/chunks/1_f52-r8am_0c.js",
+        "static/chunks/1e2nknr7s9jkg.js",
+        "static/chunks/2bg8bdse8tzg5.js",
+        "static/chunks/3_4t_5crd2mc2.js",
+        "static/chunks/3evami4h8pp-k.js",
+        "static/chunks/3fwc2e69z2sr_.js",
+        "static/chunks/3g5it74r3oog4.js",
+        "static/chunks/3kkv01jmv4gvz.js"
+      ],
+      "cssFiles": [
+        "static/chunks/31z5xxklt6j33.css"
+      ],
+      "jsRaw": 260421,
+      "jsGzip": 82459,
+      "cssRaw": 102955,
+      "cssGzip": 17408
+    },
+    "/account/register": {
+      "jsFiles": [
+        "static/chunks/0ehjiuuxbbhq9.js",
+        "static/chunks/10r8q2rky5x56.js",
+        "static/chunks/1_f52-r8am_0c.js",
+        "static/chunks/1e2nknr7s9jkg.js",
+        "static/chunks/3_4t_5crd2mc2.js",
+        "static/chunks/3evami4h8pp-k.js",
+        "static/chunks/3fwc2e69z2sr_.js",
+        "static/chunks/3g5it74r3oog4.js",
+        "static/chunks/3g6gvg8hkhkp0.js",
+        "static/chunks/3kkv01jmv4gvz.js"
+      ],
+      "cssFiles": [
+        "static/chunks/31z5xxklt6j33.css"
+      ],
+      "jsRaw": 257332,
+      "jsGzip": 81377,
+      "cssRaw": 102955,
+      "cssGzip": 17408
+    },
+    "/admin/database": {
+      "jsFiles": [
+        "static/chunks/0ehjiuuxbbhq9.js",
+        "static/chunks/0oo25aneup9l0.js",
+        "static/chunks/10r8q2rky5x56.js",
+        "static/chunks/1_f52-r8am_0c.js",
+        "static/chunks/1e2nknr7s9jkg.js",
+        "static/chunks/2tbh237om6t7r.js",
+        "static/chunks/2tuw3e8fv0gtm.js",
+        "static/chunks/3554w0mwobi9v.js",
+        "static/chunks/3_4t_5crd2mc2.js",
+        "static/chunks/3evami4h8pp-k.js",
+        "static/chunks/3fwc2e69z2sr_.js",
+        "static/chunks/3g5it74r3oog4.js"
+      ],
+      "cssFiles": [
+        "static/chunks/31z5xxklt6j33.css"
+      ],
+      "jsRaw": 367998,
+      "jsGzip": 115410,
+      "cssRaw": 102955,
+      "cssGzip": 17408
+    },
+    "/admin": {
+      "jsFiles": [
+        "static/chunks/0ehjiuuxbbhq9.js",
+        "static/chunks/0nd0qklptcswh.js",
+        "static/chunks/10r8q2rky5x56.js",
+        "static/chunks/1_f52-r8am_0c.js",
+        "static/chunks/1e2nknr7s9jkg.js",
+        "static/chunks/2tbh237om6t7r.js",
+        "static/chunks/3554w0mwobi9v.js",
+        "static/chunks/3_4t_5crd2mc2.js",
+        "static/chunks/3evami4h8pp-k.js",
+        "static/chunks/3fwc2e69z2sr_.js",
+        "static/chunks/3g5it74r3oog4.js"
+      ],
+      "cssFiles": [
+        "static/chunks/31z5xxklt6j33.css"
+      ],
+      "jsRaw": 341562,
+      "jsGzip": 107857,
+      "cssRaw": 102955,
+      "cssGzip": 17408
+    },
+    "/admin/profile": {
+      "jsFiles": [
+        "static/chunks/0ehjiuuxbbhq9.js",
+        "static/chunks/10r8q2rky5x56.js",
+        "static/chunks/1_f52-r8am_0c.js",
+        "static/chunks/1e2nknr7s9jkg.js",
+        "static/chunks/25l-iypqqgvxb.js",
+        "static/chunks/27p3qqbnadmzg.js",
+        "static/chunks/2tbh237om6t7r.js",
+        "static/chunks/3_4t_5crd2mc2.js",
+        "static/chunks/3evami4h8pp-k.js",
+        "static/chunks/3fwc2e69z2sr_.js",
+        "static/chunks/3g5it74r3oog4.js"
+      ],
+      "cssFiles": [
+        "static/chunks/31z5xxklt6j33.css"
+      ],
+      "jsRaw": 318760,
+      "jsGzip": 101858,
+      "cssRaw": 102955,
+      "cssGzip": 17408
+    },
+    "/": {
+      "jsFiles": [
+        "static/chunks/0ehjiuuxbbhq9.js",
+        "static/chunks/1e2nknr7s9jkg.js",
+        "static/chunks/1eqgopeantqum.js",
+        "static/chunks/294yfmt-t43_v.js",
+        "static/chunks/3_4t_5crd2mc2.js",
+        "static/chunks/3evami4h8pp-k.js",
+        "static/chunks/3fwc2e69z2sr_.js",
+        "static/chunks/3g5it74r3oog4.js"
+      ],
+      "cssFiles": [
+        "static/chunks/31z5xxklt6j33.css",
+        "static/chunks/3cir-4o-pu4bq.css"
+      ],
+      "jsRaw": 188952,
+      "jsGzip": 57704,
+      "cssRaw": 129978,
+      "cssGzip": 22961
+    },
+    "/student/courses/[courseId]/calibrate": {
+      "jsFiles": [
+        "static/chunks/0ehjiuuxbbhq9.js",
+        "static/chunks/1e2nknr7s9jkg.js",
+        "static/chunks/27lnkt2haoorv.js",
+        "static/chunks/2teuv5iigd05v.js",
+        "static/chunks/3_4t_5crd2mc2.js",
+        "static/chunks/3evami4h8pp-k.js",
+        "static/chunks/3fwc2e69z2sr_.js",
+        "static/chunks/3g5it74r3oog4.js"
+      ],
+      "cssFiles": [
+        "static/chunks/31z5xxklt6j33.css"
+      ],
+      "jsRaw": 197151,
+      "jsGzip": 59927,
+      "cssRaw": 102955,
+      "cssGzip": 17408
+    },
+    "/student/courses/[courseId]": {
+      "jsFiles": [
+        "static/chunks/0ehjiuuxbbhq9.js",
+        "static/chunks/10r8q2rky5x56.js",
+        "static/chunks/1e2nknr7s9jkg.js",
+        "static/chunks/1zjvqbvvukx2i.js",
+        "static/chunks/3_4t_5crd2mc2.js",
+        "static/chunks/3evami4h8pp-k.js",
+        "static/chunks/3fwc2e69z2sr_.js",
+        "static/chunks/3g5it74r3oog4.js",
+        "static/chunks/3kqyzzv3q4kcw.js",
+        "static/chunks/41_xl9flosp67.js"
+      ],
+      "cssFiles": [
+        "static/chunks/31z5xxklt6j33.css"
+      ],
+      "jsRaw": 273967,
+      "jsGzip": 85659,
+      "cssRaw": 102955,
+      "cssGzip": 17408
+    },
+    "/student/courses/[courseId]/prepare": {
+      "jsFiles": [
+        "static/chunks/02k3wgeu0irw-.js",
+        "static/chunks/0ehjiuuxbbhq9.js",
+        "static/chunks/0fq6mcyn2kfqk.js",
+        "static/chunks/10r8q2rky5x56.js",
+        "static/chunks/1_f52-r8am_0c.js",
+        "static/chunks/1e2nknr7s9jkg.js",
+        "static/chunks/2tbh237om6t7r.js",
+        "static/chunks/3_4t_5crd2mc2.js",
+        "static/chunks/3evami4h8pp-k.js",
+        "static/chunks/3fwc2e69z2sr_.js",
+        "static/chunks/3g5it74r3oog4.js"
+      ],
+      "cssFiles": [
+        "static/chunks/31z5xxklt6j33.css"
+      ],
+      "jsRaw": 333542,
+      "jsGzip": 106447,
+      "cssRaw": 102955,
+      "cssGzip": 17408
+    },
+    "/student": {
+      "jsFiles": [
+        "static/chunks/0ehjiuuxbbhq9.js",
+        "static/chunks/10r8q2rky5x56.js",
+        "static/chunks/1_f52-r8am_0c.js",
+        "static/chunks/1e2nknr7s9jkg.js",
+        "static/chunks/2j76b5mg1gdhi.js",
+        "static/chunks/2tbh237om6t7r.js",
+        "static/chunks/3554w0mwobi9v.js",
+        "static/chunks/3_4t_5crd2mc2.js",
+        "static/chunks/3evami4h8pp-k.js",
+        "static/chunks/3fwc2e69z2sr_.js",
+        "static/chunks/3g5it74r3oog4.js"
+      ],
+      "cssFiles": [
+        "static/chunks/31z5xxklt6j33.css"
+      ],
+      "jsRaw": 324644,
+      "jsGzip": 103774,
+      "cssRaw": 102955,
+      "cssGzip": 17408
+    },
+    "/student/profile": {
+      "jsFiles": [
+        "static/chunks/0ehjiuuxbbhq9.js",
+        "static/chunks/10r8q2rky5x56.js",
+        "static/chunks/1_e-vugn_6ean.js",
+        "static/chunks/1_f52-r8am_0c.js",
+        "static/chunks/1e2nknr7s9jkg.js",
+        "static/chunks/2tbh237om6t7r.js",
+        "static/chunks/3554w0mwobi9v.js",
+        "static/chunks/3_4t_5crd2mc2.js",
+        "static/chunks/3evami4h8pp-k.js",
+        "static/chunks/3fwc2e69z2sr_.js",
+        "static/chunks/3g5it74r3oog4.js"
+      ],
+      "cssFiles": [
+        "static/chunks/31z5xxklt6j33.css"
+      ],
+      "jsRaw": 328436,
+      "jsGzip": 104747,
+      "cssRaw": 102955,
+      "cssGzip": 17408
+    },
+    "/teacher/courses/[courseId]": {
+      "jsFiles": [
+        "static/chunks/0ehjiuuxbbhq9.js",
+        "static/chunks/10r8q2rky5x56.js",
+        "static/chunks/1_f52-r8am_0c.js",
+        "static/chunks/1e2nknr7s9jkg.js",
+        "static/chunks/1ry_9v1i6gw65.js",
+        "static/chunks/36k5jwaq6n-i0.js",
+        "static/chunks/3_4t_5crd2mc2.js",
+        "static/chunks/3evami4h8pp-k.js",
+        "static/chunks/3fwc2e69z2sr_.js",
+        "static/chunks/3g5it74r3oog4.js"
+      ],
+      "cssFiles": [
+        "static/chunks/31z5xxklt6j33.css"
+      ],
+      "jsRaw": 254357,
+      "jsGzip": 78629,
+      "cssRaw": 102955,
+      "cssGzip": 17408
+    },
+    "/teacher": {
+      "jsFiles": [
+        "static/chunks/0ehjiuuxbbhq9.js",
+        "static/chunks/10r8q2rky5x56.js",
+        "static/chunks/1_f52-r8am_0c.js",
+        "static/chunks/1e2nknr7s9jkg.js",
+        "static/chunks/2tbh237om6t7r.js",
+        "static/chunks/3554w0mwobi9v.js",
+        "static/chunks/3_4t_5crd2mc2.js",
+        "static/chunks/3evami4h8pp-k.js",
+        "static/chunks/3fwc2e69z2sr_.js",
+        "static/chunks/3g4_gh6bobp8i.js",
+        "static/chunks/3g5it74r3oog4.js"
+      ],
+      "cssFiles": [
+        "static/chunks/31z5xxklt6j33.css"
+      ],
+      "jsRaw": 327183,
+      "jsGzip": 104034,
+      "cssRaw": 102955,
+      "cssGzip": 17408
+    },
+    "/teacher/profile": {
+      "jsFiles": [
+        "static/chunks/0ehjiuuxbbhq9.js",
+        "static/chunks/10r8q2rky5x56.js",
+        "static/chunks/1_e-vugn_6ean.js",
+        "static/chunks/1_f52-r8am_0c.js",
+        "static/chunks/1e2nknr7s9jkg.js",
+        "static/chunks/2tbh237om6t7r.js",
+        "static/chunks/3554w0mwobi9v.js",
+        "static/chunks/3_4t_5crd2mc2.js",
+        "static/chunks/3evami4h8pp-k.js",
+        "static/chunks/3fwc2e69z2sr_.js",
+        "static/chunks/3g5it74r3oog4.js"
+      ],
+      "cssFiles": [
+        "static/chunks/31z5xxklt6j33.css"
+      ],
+      "jsRaw": 328436,
+      "jsGzip": 104747,
+      "cssRaw": 102955,
+      "cssGzip": 17408
+    }
+  },
+  "topChunks": [
+    {
+      "file": "static/chunks/31z5xxklt6j33.css",
+      "raw": 102955,
+      "gzip": 17408
+    },
+    {
+      "file": "static/chunks/3g5it74r3oog4.js",
+      "raw": 54363,
+      "gzip": 13058
+    },
+    {
+      "file": "static/chunks/2tbh237om6t7r.js",
+      "raw": 53948,
+      "gzip": 18521
+    },
+    {
+      "file": "static/chunks/41_xl9flosp67.js",
+      "raw": 44470,
+      "gzip": 13735
+    },
+    {
+      "file": "static/chunks/0oo25aneup9l0.js",
+      "raw": 44371,
+      "gzip": 12216
+    },
+    {
+      "file": "static/chunks/1zjvqbvvukx2i.js",
+      "raw": 39513,
+      "gzip": 14056
+    },
+    {
+      "file": "static/chunks/27lnkt2haoorv.js",
+      "raw": 36671,
+      "gzip": 12593
+    },
+    {
+      "file": "static/chunks/1_f52-r8am_0c.js",
+      "raw": 35609,
+      "gzip": 11922
+    },
+    {
+      "file": "static/chunks/3evami4h8pp-k.js",
+      "raw": 35385,
+      "gzip": 10952
+    },
+    {
+      "file": "static/chunks/0fq6mcyn2kfqk.js",
+      "raw": 35333,
+      "gzip": 12097
+    },
+    {
+      "file": "static/chunks/25l-iypqqgvxb.js",
+      "raw": 34270,
+      "gzip": 11833
+    },
+    {
+      "file": "static/chunks/3kkv01jmv4gvz.js",
+      "raw": 31573,
+      "gzip": 11307
+    },
+    {
+      "file": "static/chunks/0nd0qklptcswh.js",
+      "raw": 31415,
+      "gzip": 9006
+    },
+    {
+      "file": "static/chunks/3554w0mwobi9v.js",
+      "raw": 31345,
+      "gzip": 10894
+    },
+    {
+      "file": "static/chunks/10r8q2rky5x56.js",
+      "raw": 28935,
+      "gzip": 10340
+    },
+    {
+      "file": "static/chunks/36k5jwaq6n-i0.js",
+      "raw": 28752,
+      "gzip": 8849
+    },
+    {
+      "file": "static/chunks/3fwc2e69z2sr_.js",
+      "raw": 28329,
+      "gzip": 8937
+    },
+    {
+      "file": "static/chunks/0kovv9ikbuxsl.js",
+      "raw": 28204,
+      "gzip": 9465
+    },
+    {
+      "file": "static/chunks/3xotwj4jek870.js",
+      "raw": 27547,
+      "gzip": 9932
+    },
+    {
+      "file": "static/chunks/3cir-4o-pu4bq.css",
+      "raw": 27023,
+      "gzip": 5553
+    },
+    {
+      "file": "static/chunks/294yfmt-t43_v.js",
+      "raw": 25084,
+      "gzip": 9106
+    },
+    {
+      "file": "static/chunks/02k3wgeu0irw-.js",
+      "raw": 19407,
+      "gzip": 6393
+    },
+    {
+      "file": "static/chunks/1_e-vugn_6ean.js",
+      "raw": 18289,
+      "gzip": 5896
+    },
+    {
+      "file": "static/chunks/1e2nknr7s9jkg.js",
+      "raw": 17432,
+      "gzip": 6586
+    },
+    {
+      "file": "static/chunks/3g4_gh6bobp8i.js",
+      "raw": 17036,
+      "gzip": 5183
+    },
+    {
+      "file": "static/chunks/2j76b5mg1gdhi.js",
+      "raw": 14497,
+      "gzip": 4923
+    },
+    {
+      "file": "static/chunks/0ehjiuuxbbhq9.js",
+      "raw": 14377,
+      "gzip": 3655
+    },
+    {
+      "file": "static/chunks/2tuw3e8fv0gtm.js",
+      "raw": 13480,
+      "gzip": 4343
+    },
+    {
+      "file": "static/chunks/3_4t_5crd2mc2.js",
+      "raw": 10424,
+      "gzip": 3986
+    },
+    {
+      "file": "static/chunks/27p3qqbnadmzg.js",
+      "raw": 5688,
+      "gzip": 2068
+    }
+  ]
+}

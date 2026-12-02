@@ -1,0 +1,510 @@
+{
+  "url": "http://127.0.0.1:8000",
+  "image": "/fixtures/face_sample.jpg",
+  "frame_bytes": 100381,
+  "scenarios": [
+    {
+      "sessions": 1,
+      "fps": 15.0,
+      "duration": 30.0,
+      "sent": 450,
+      "received": 431,
+      "responses_per_s": 14.37,
+      "fps_per_session": 14.37,
+      "drop": 19,
+      "drop_rate": 0.0422,
+      "rtt_ms": {
+        "p50": 32.995,
+        "p95": 39.213,
+        "p99": 42.646,
+        "mean": 33.047,
+        "max": 99.845
+      },
+      "statuses": {
+        "ok": 431
+      },
+      "health_before": {
+        "status": "ok",
+        "pipeline_ready": true,
+        "device": "cuda:0",
+        "model": "unigaze_b16_joint",
+        "precision": "fp16",
+        "gpu_available": true,
+        "gpu_name": "NVIDIA GeForce RTX 3060",
+        "queue": {
+          "cpu": 0,
+          "gpu": 0
+        },
+        "stats": {
+          "frames_in": 0,
+          "frames_inferred": 0,
+          "no_face": 0,
+          "dropped": {},
+          "drop_rate": 0.0,
+          "overload_rate": 0.0,
+          "infer_ms": {
+            "p50": null,
+            "p95": null
+          },
+          "cpu_ms": {
+            "p50": null,
+            "p95": null
+          },
+          "gpu_ms": {
+            "p50": null,
+            "p95": null
+          },
+          "uptime_s": 984.9
+        },
+        "sessions": {
+          "total": 0,
+          "ready": 0
+        }
+      },
+      "health_after": {
+        "status": "ok",
+        "pipeline_ready": true,
+        "device": "cuda:0",
+        "model": "unigaze_b16_joint",
+        "precision": "fp16",
+        "gpu_available": true,
+        "gpu_name": "NVIDIA GeForce RTX 3060",
+        "queue": {
+          "cpu": 0,
+          "gpu": 0
+        },
+        "stats": {
+          "frames_in": 451,
+          "frames_inferred": 432,
+          "no_face": 0,
+          "dropped": {
+            "throttle": 19
+          },
+          "drop_rate": 0.0421,
+          "overload_rate": 0.0421,
+          "infer_ms": {
+            "p50": 12.27,
+            "p95": 18.12
+          },
+          "cpu_ms": {
+            "p50": 8.79,
+            "p95": 14.24
+          },
+          "gpu_ms": {
+            "p50": 3.52,
+            "p95": 3.89
+          },
+          "uptime_s": 1016.0
+        },
+        "sessions": {
+          "total": 0,
+          "ready": 0
+        }
+      }
+    },
+    {
+      "sessions": 4,
+      "fps": 15.0,
+      "duration": 30.0,
+      "sent": 1800,
+      "received": 1784,
+      "responses_per_s": 59.47,
+      "fps_per_session": 14.87,
+      "drop": 16,
+      "drop_rate": 0.0089,
+      "rtt_ms": {
+        "p50": 19.422,
+        "p95": 31.486,
+        "p99": 32.767,
+        "mean": 21.746,
+        "max": 63.863
+      },
+      "statuses": {
+        "ok": 1784
+      },
+      "health_before": {
+        "status": "ok",
+        "pipeline_ready": true,
+        "device": "cuda:0",
+        "model": "unigaze_b16_joint",
+        "precision": "fp16",
+        "gpu_available": true,
+        "gpu_name": "NVIDIA GeForce RTX 3060",
+        "queue": {
+          "cpu": 0,
+          "gpu": 0
+        },
+        "stats": {
+          "frames_in": 451,
+          "frames_inferred": 432,
+          "no_face": 0,
+          "dropped": {
+            "throttle": 19
+          },
+          "drop_rate": 0.0421,
+          "overload_rate": 0.0421,
+          "infer_ms": {
+            "p50": 12.27,
+            "p95": 18.12
+          },
+          "cpu_ms": {
+            "p50": 8.79,
+            "p95": 14.24
+          },
+          "gpu_ms": {
+            "p50": 3.52,
+            "p95": 3.89
+          },
+          "uptime_s": 1016.1
+        },
+        "sessions": {
+          "total": 0,
+          "ready": 0
+        }
+      },
+      "health_after": {
+        "status": "ok",
+        "pipeline_ready": true,
+        "device": "cuda:0",
+        "model": "unigaze_b16_joint",
+        "precision": "fp16",
+        "gpu_available": true,
+        "gpu_name": "NVIDIA GeForce RTX 3060",
+        "queue": {
+          "cpu": 0,
+          "gpu": 0
+        },
+        "stats": {
+          "frames_in": 2255,
+          "frames_inferred": 2220,
+          "no_face": 0,
+          "dropped": {
+            "throttle": 35
+          },
+          "drop_rate": 0.0155,
+          "overload_rate": 0.0155,
+          "infer_ms": {
+            "p50": 12.68,
+            "p95": 14.03
+          },
+          "cpu_ms": {
+            "p50": 9.19,
+            "p95": 10.21
+          },
+          "gpu_ms": {
+            "p50": 3.71,
+            "p95": 4.29
+          },
+          "uptime_s": 1047.3
+        },
+        "sessions": {
+          "total": 0,
+          "ready": 0
+        }
+      }
+    },
+    {
+      "sessions": 8,
+      "fps": 15.0,
+      "duration": 30.0,
+      "sent": 3583,
+      "received": 3576,
+      "responses_per_s": 119.2,
+      "fps_per_session": 14.9,
+      "drop": 7,
+      "drop_rate": 0.002,
+      "rtt_ms": {
+        "p50": 18.065,
+        "p95": 23.241,
+        "p99": 33.479,
+        "mean": 19.391,
+        "max": 173.621
+      },
+      "statuses": {
+        "ok": 3576
+      },
+      "health_before": {
+        "status": "ok",
+        "pipeline_ready": true,
+        "device": "cuda:0",
+        "model": "unigaze_b16_joint",
+        "precision": "fp16",
+        "gpu_available": true,
+        "gpu_name": "NVIDIA GeForce RTX 3060",
+        "queue": {
+          "cpu": 0,
+          "gpu": 0
+        },
+        "stats": {
+          "frames_in": 2255,
+          "frames_inferred": 2220,
+          "no_face": 0,
+          "dropped": {
+            "throttle": 35
+          },
+          "drop_rate": 0.0155,
+          "overload_rate": 0.0155,
+          "infer_ms": {
+            "p50": 12.68,
+            "p95": 14.03
+          },
+          "cpu_ms": {
+            "p50": 9.19,
+            "p95": 10.21
+          },
+          "gpu_ms": {
+            "p50": 3.71,
+            "p95": 4.29
+          },
+          "uptime_s": 1047.3
+        },
+        "sessions": {
+          "total": 0,
+          "ready": 0
+        }
+      },
+      "health_after": {
+        "status": "ok",
+        "pipeline_ready": true,
+        "device": "cuda:0",
+        "model": "unigaze_b16_joint",
+        "precision": "fp16",
+        "gpu_available": true,
+        "gpu_name": "NVIDIA GeForce RTX 3060",
+        "queue": {
+          "cpu": 0,
+          "gpu": 0
+        },
+        "stats": {
+          "frames_in": 5846,
+          "frames_inferred": 5804,
+          "no_face": 0,
+          "dropped": {
+            "throttle": 42
+          },
+          "drop_rate": 0.0072,
+          "overload_rate": 0.0072,
+          "infer_ms": {
+            "p50": 10.98,
+            "p95": 12.73
+          },
+          "cpu_ms": {
+            "p50": 7.55,
+            "p95": 9.24
+          },
+          "gpu_ms": {
+            "p50": 3.51,
+            "p95": 3.97
+          },
+          "uptime_s": 1078.6
+        },
+        "sessions": {
+          "total": 0,
+          "ready": 0
+        }
+      }
+    },
+    {
+      "sessions": 12,
+      "fps": 15.0,
+      "duration": 30.0,
+      "sent": 3603,
+      "received": 3585,
+      "responses_per_s": 119.5,
+      "fps_per_session": 9.96,
+      "drop": 18,
+      "drop_rate": 0.005,
+      "rtt_ms": {
+        "p50": 53.866,
+        "p95": 103.204,
+        "p99": 144.57,
+        "mean": 57.178,
+        "max": 275.755
+      },
+      "statuses": {
+        "ok": 3585
+      },
+      "health_before": {
+        "status": "ok",
+        "pipeline_ready": true,
+        "device": "cuda:0",
+        "model": "unigaze_b16_joint",
+        "precision": "fp16",
+        "gpu_available": true,
+        "gpu_name": "NVIDIA GeForce RTX 3060",
+        "queue": {
+          "cpu": 0,
+          "gpu": 0
+        },
+        "stats": {
+          "frames_in": 5846,
+          "frames_inferred": 5804,
+          "no_face": 0,
+          "dropped": {
+            "throttle": 42
+          },
+          "drop_rate": 0.0072,
+          "overload_rate": 0.0072,
+          "infer_ms": {
+            "p50": 10.98,
+            "p95": 12.73
+          },
+          "cpu_ms": {
+            "p50": 7.55,
+            "p95": 9.24
+          },
+          "gpu_ms": {
+            "p50": 3.51,
+            "p95": 3.97
+          },
+          "uptime_s": 1078.7
+        },
+        "sessions": {
+          "total": 0,
+          "ready": 0
+        }
+      },
+      "health_after": {
+        "status": "ok",
+        "pipeline_ready": true,
+        "device": "cuda:0",
+        "model": "unigaze_b16_joint",
+        "precision": "fp16",
+        "gpu_available": true,
+        "gpu_name": "NVIDIA GeForce RTX 3060",
+        "queue": {
+          "cpu": 0,
+          "gpu": 0
+        },
+        "stats": {
+          "frames_in": 9461,
+          "frames_inferred": 9401,
+          "no_face": 0,
+          "dropped": {
+            "throttle": 60
+          },
+          "drop_rate": 0.0063,
+          "overload_rate": 0.0063,
+          "infer_ms": {
+            "p50": 11.69,
+            "p95": 47.28
+          },
+          "cpu_ms": {
+            "p50": 8.0,
+            "p95": 43.44
+          },
+          "gpu_ms": {
+            "p50": 3.66,
+            "p95": 5.14
+          },
+          "uptime_s": 1110.1
+        },
+        "sessions": {
+          "total": 0,
+          "ready": 0
+        }
+      }
+    },
+    {
+      "sessions": 16,
+      "fps": 15.0,
+      "duration": 30.0,
+      "sent": 3565,
+      "received": 3563,
+      "responses_per_s": 118.77,
+      "fps_per_session": 7.42,
+      "drop": 2,
+      "drop_rate": 0.0006,
+      "rtt_ms": {
+        "p50": 80.527,
+        "p95": 129.655,
+        "p99": 169.57,
+        "mean": 80.361,
+        "max": 366.238
+      },
+      "statuses": {
+        "ok": 3563
+      },
+      "health_before": {
+        "status": "ok",
+        "pipeline_ready": true,
+        "device": "cuda:0",
+        "model": "unigaze_b16_joint",
+        "precision": "fp16",
+        "gpu_available": true,
+        "gpu_name": "NVIDIA GeForce RTX 3060",
+        "queue": {
+          "cpu": 0,
+          "gpu": 0
+        },
+        "stats": {
+          "frames_in": 9461,
+          "frames_inferred": 9401,
+          "no_face": 0,
+          "dropped": {
+            "throttle": 60
+          },
+          "drop_rate": 0.0063,
+          "overload_rate": 0.0063,
+          "infer_ms": {
+            "p50": 11.69,
+            "p95": 47.28
+          },
+          "cpu_ms": {
+            "p50": 8.0,
+            "p95": 43.44
+          },
+          "gpu_ms": {
+            "p50": 3.66,
+            "p95": 5.14
+          },
+          "uptime_s": 1110.3
+        },
+        "sessions": {
+          "total": 0,
+          "ready": 0
+        }
+      },
+      "health_after": {
+        "status": "ok",
+        "pipeline_ready": true,
+        "device": "cuda:0",
+        "model": "unigaze_b16_joint",
+        "precision": "fp16",
+        "gpu_available": true,
+        "gpu_name": "NVIDIA GeForce RTX 3060",
+        "queue": {
+          "cpu": 0,
+          "gpu": 0
+        },
+        "stats": {
+          "frames_in": 13042,
+          "frames_inferred": 12980,
+          "no_face": 0,
+          "dropped": {
+            "throttle": 62
+          },
+          "drop_rate": 0.0048,
+          "overload_rate": 0.0048,
+          "infer_ms": {
+            "p50": 11.75,
+            "p95": 45.13
+          },
+          "cpu_ms": {
+            "p50": 7.88,
+            "p95": 41.0
+          },
+          "gpu_ms": {
+            "p50": 3.75,
+            "p95": 29.93
+          },
+          "uptime_s": 1141.8
+        },
+        "sessions": {
+          "total": 0,
+          "ready": 0
+        }
+      }
+    }
+  ]
+}

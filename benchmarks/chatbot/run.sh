@@ -16,15 +16,19 @@ mkdir -p "$OUT"
 
 core_course_id="$(json_get "$FIXTURES" 'd["ids"]["core_course_id"]')"
 ingest_lesson_id="$(json_get "$FIXTURES" 'd["ids"]["ingest_lesson_id"]')"
-concurrency="1,5,10,20"
+concurrency="1,5"
+if [ "${BENCH_SCALE:-baseline}" = "stress" ]; then concurrency="1,5,10,20"; fi
 repeats=3
+if [ "${BENCH_REPEATS:-1}" -gt 1 ]; then repeats=1; fi
 ingest_limit="${BENCH_INGEST_LIMIT:-4}"
 question_limit=0
+backend_level_pause=60
 if [ "$QUICK" = "quick" ]; then
   concurrency="1,5"
   repeats=1
   ingest_limit="${BENCH_INGEST_LIMIT:-2}"
   question_limit=8
+  backend_level_pause=5
 fi
 
 log "Chatbot query trực tiếp"
@@ -41,8 +45,8 @@ compose exec -T --user root chatbot python /bench/chatbot/query_probe.py \
   --token-file "$(bench_path "$TOKENS")" \
   --fixtures "$(bench_path "$FIXTURES")" \
   --questions /bench/fixtures/chat_questions.template.jsonl \
-  --concurrency "$concurrency" --repeats "$repeats" --limit "$question_limit" \
-  --out "$(bench_path "$OUT/query-backend.json")"
+  --concurrency "$concurrency" --repeats 1 --limit "$question_limit" \
+  --level-pause "$backend_level_pause" --out "$(bench_path "$OUT/query-backend.json")"
 
 log "Chatbot components: retriever"
 compose exec -T --user root chatbot python /bench/chatbot/component_bench.py \

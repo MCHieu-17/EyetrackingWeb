@@ -52,7 +52,7 @@ FPS ghi gaze **không** phải biến môi trường frontend: backend cấu hì
 app/                    # Route/layout; page chỉ composition
 components/
 ├── account/            # đăng nhập, đổi mật khẩu
-├── admin/              # quản trị user + database console
+├── admin/              # quản trị: nâng cấp GV, phân công GV, database console
 ├── assistant/          # chat panel, citation, markdown
 ├── calibration/        # UI calibration dùng chung
 ├── layout/             # app shell/sidebar/topbar
@@ -92,7 +92,9 @@ Quy ước:
 | `/student/profile` | Hồ sơ |
 | `/teacher` | Danh sách khóa |
 | `/teacher/courses/[courseId]` | Workspace giáo viên 5 tab |
-| `/teacher/profile`, `/admin`, `/admin/profile` | Giáo viên/admin |
+| `/teacher/profile` | Hồ sơ giáo viên |
+| `/admin` | Quản trị: nâng cấp giáo viên + phân công giáo viên (`?tab=assignment`) |
+| `/admin/profile` | Hồ sơ admin |
 | `/admin/database` | Truy vấn DB read-only |
 
 ## Gaze flow phía client
@@ -147,6 +149,13 @@ Bất biến:
   chung `MediaStream` của `useGazeTracker` nên không mở thêm camera; chỉ hiện
   khi khoá bật `showCameraPreview` và đang có stream. Overlay render ngoài
   `ReaderFrame`/`[data-aoi]` nên không vào layout snapshot hay AOI.
+- Cờ cấp khóa `slideMinDwellEnabled` buộc sinh viên ở lại mỗi slide ít nhất
+  `slideMinDwellSeconds` giây (1–600) rồi mới được chuyển theo
+  `slideMinDwellScope` (`forward`/`backward`/`both`). `useSlideDwell` đếm
+  wall-clock khi tab hiển thị (chuyển tab thì dừng) và reset mỗi lần vào slide;
+  cổng áp cho nút Trước/Sau, phím mũi tên, citation của trợ lý và "Bài tiếp
+  theo", nhưng **không** chặn outline. Quiz không áp dụng. Đây là ràng buộc
+  best-effort phía reader, không ghi DB và không đổi luồng gaze/AOI.
 
 ## Teacher workspace
 
@@ -155,7 +164,7 @@ Bất biến:
 | Tab | Nội dung |
 |---|---|
 | Nội dung | chương/bài/quiz, upload slide, thứ tự item |
-| Thông tin | tên/mô tả/publish/archive/delete |
+| Thông tin | tên/mô tả/thiết lập khóa học/publish/archive/delete |
 | Cài đặt | gaze dot, bắt buộc calibration, xem trước camera |
 | Học viên | ghi danh, tiến độ |
 | Vùng phân tích | AOI slide/UI, autosave |

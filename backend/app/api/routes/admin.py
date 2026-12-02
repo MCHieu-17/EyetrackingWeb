@@ -4,13 +4,22 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.access import escape_like, validate_uuid
-from app.api.deps import require_roles
+from app.api.deps import require_roles, user_rate_limit
 from app.core.ratelimit import rate_limit
 from app.crud import user as user_crud
 from app.db.session import get_db
 from app.models.auth import User
 from app.models.profile import StudentProfile, TeacherProfile
-from app.schemas.admin import PromoteStudentIn, PromoteStudentOut, StudentAdminOut
+from app.schemas.admin import (
+    AdminCourseOut,
+    AdminCourseTeachersOut,
+    AdminTeacherBriefOut,
+    AssignCourseTeacherIn,
+    PromoteStudentIn,
+    PromoteStudentOut,
+    StudentAdminOut,
+)
+from app.services import admin_courses as admin_courses_service
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -156,3 +165,69 @@ async def promote_student(
 
     await user_crud.invalidate_auth_cache(user.id)
     return PromoteStudentOut(ok=True, teacher_code=teacher_code)
+
+
+@router.get("/courses", response_model=list[AdminCourseOut])
+async def list_courses(
+    q: str | None = Query(default=None, max_length=100),
+    limit: int = Query(default=200, ge=1, le=500),
+    _: User = Depends(require_roles("admin")),
+    db: AsyncSession = Depends(get_db),
+):
+    """Danh sách khóa học kèm chủ khóa và số giáo viên được phân công."""
+    return await admin_courses_service.list_courses(db, q=q, limit=limit)
+
+
+@router.get("/teachers", response_model=list[AdminTeacherBriefOut])
+async def list_teachers(
+    q: str | None = Query(default=None, max_length=100),
+    limit: int = Query(default=200, ge=1, le=500),
+    _: User = Depends(require_roles("admin")),
+    db: AsyncSession = Depends(get_db),
+):
+    """Danh sách giáo viên đang hoạt động để phân công vào khóa."""
+    return await admin_courses_service.list_teachers(db, q=q, limit=limit)
+
+
+@router.get(
+    "/courses/{course_id}/teachers", response_model=AdminCourseTeachersOut
+)
+async def get_course_teachers(
+    course_id: str,
+    _: User = Depends(require_roles("admin")),
+    db: AsyncSession = Depends(get_db),
+):
+    """Chủ khóa và các giáo viên đang được phân công vào khóa."""
+    return await admin_courses_service.get_course_teachers(db, course_id)
+
+
+@router.post(
+    "/courses/{course_id}/teachers",
+    response_model=AdminCourseTeachersOut,
+    dependencies=[Depends(user_rate_limit(60, 60, "admin_course_teacher"))],
+)
+async def assign_course_teacher(
+    course_id: str,
+    body: AssignCourseTeacherIn,
+    _: User = Depends(require_roles("admin")),
+    db: AsyncSession = Depends(get_db),
+):
+    """Phân công giáo viên vào khóa (đồng chủ khóa)."""
+    return await admin_courses_service.assign_teacher(
+        db, course_id, body.teacher_id
+    )
+
+
+@router.delete(
+    "/courses/{course_id}/teachers/{teacher_id}",
+    response_model=AdminCourseTeachersOut,
+    dependencies=[Depends(user_rate_limit(60, 60, "admin_course_teacher"))],
+)
+async def remove_course_teacher(
+    course_id: str,
+    teacher_id: str,
+    _: User = Depends(require_roles("admin")),
+    db: AsyncSession = Depends(get_db),
+):
+    """Bỏ phân công giáo viên khỏi khóa."""
+    return await admin_courses_service.remove_teacher(db, course_id, teacher_id)

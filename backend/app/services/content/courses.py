@@ -53,11 +53,25 @@ async def list_teacher_courses(
             course_lesson_counts.c.course_id == Course.id,
         )
     )
+    assigned_course_ids: set[str] = set()
     if user.role != "admin":
-        assigned = select(CourseTeacher.course_id).where(
-            CourseTeacher.teacher_id == user.id
+        assigned_course_ids = set(
+            (
+                await db.execute(
+                    select(CourseTeacher.course_id).where(
+                        CourseTeacher.teacher_id == user.id
+                    )
+                )
+            )
+            .scalars()
+            .all()
         )
-        stmt = stmt.where((Course.owner_id == user.id) | Course.id.in_(assigned))
+        # Giáo viên được admin phân công là đồng chủ khóa: thấy và quản lý
+        # khóa y như chủ gốc.
+        clause = Course.owner_id == user.id
+        if assigned_course_ids:
+            clause = clause | Course.id.in_(assigned_course_ids)
+        stmt = stmt.where(clause)
     if q:
         stmt = stmt.where(Course.title.ilike(f"%{escape_like(q)}%", escape="\\"))
     if status_filter in {"archived", "published", "draft"}:
@@ -88,12 +102,17 @@ async def list_teacher_courses(
             attention=stats.get(course.id, {}).get("attention"),
             sessions=stats.get(course.id, {}).get("sessions", 0),
             updated_at=course.updated_at,
-            is_owner=user.role == "admin" or course.owner_id == user.id,
+            is_owner=user.role == "admin"
+            or course.owner_id == user.id
+            or course.id in assigned_course_ids,
             lesson_count=int(lesson_count),
             show_gaze_dot=course.show_gaze_dot,
             show_camera_preview=course.show_camera_preview,
             require_calibration=course.require_calibration,
             show_chatbot=course.show_chatbot,
+            slide_min_dwell_enabled=course.slide_min_dwell_enabled,
+            slide_min_dwell_seconds=course.slide_min_dwell_seconds,
+            slide_min_dwell_scope=course.slide_min_dwell_scope,
         )
         for course, lesson_count in rows
     ]
@@ -109,6 +128,9 @@ async def create_course(
     show_camera_preview: bool,
     require_calibration: bool,
     show_chatbot: bool = True,
+    slide_min_dwell_enabled: bool = False,
+    slide_min_dwell_seconds: int = 15,
+    slide_min_dwell_scope: str = "forward",
 ) -> Course:
     teacher = await db.get(TeacherProfile, user.id)
     if teacher is None:
@@ -135,6 +157,9 @@ async def create_course(
         show_camera_preview=show_camera_preview,
         require_calibration=require_calibration,
         show_chatbot=show_chatbot,
+        slide_min_dwell_enabled=slide_min_dwell_enabled,
+        slide_min_dwell_seconds=slide_min_dwell_seconds,
+        slide_min_dwell_scope=slide_min_dwell_scope,
     )
     db.add(course)
     await db.flush()
@@ -152,6 +177,9 @@ async def update_course_metadata(
     show_camera_preview: bool | None = None,
     require_calibration: bool | None = None,
     show_chatbot: bool | None = None,
+    slide_min_dwell_enabled: bool | None = None,
+    slide_min_dwell_seconds: int | None = None,
+    slide_min_dwell_scope: str | None = None,
     status: str | None = None,
 ) -> Course:
     if title is not None:
@@ -166,6 +194,12 @@ async def update_course_metadata(
         course.require_calibration = require_calibration
     if show_chatbot is not None:
         course.show_chatbot = show_chatbot
+    if slide_min_dwell_enabled is not None:
+        course.slide_min_dwell_enabled = slide_min_dwell_enabled
+    if slide_min_dwell_seconds is not None:
+        course.slide_min_dwell_seconds = slide_min_dwell_seconds
+    if slide_min_dwell_scope is not None:
+        course.slide_min_dwell_scope = slide_min_dwell_scope
     if status in {"draft", "published", "archived"}:
         course.status = status
         if status == "published" and course.published_at is None:

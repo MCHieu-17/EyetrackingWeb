@@ -1,5 +1,7 @@
 # Perf audit — Phần 1: Backend & DB
 
+> Artifact lịch sử đọc bằng `git show c715e4a8c732dbdef631ad82f9b0baf1589bc466:<đường dẫn>`.
+
 > Phạm vi: FastAPI (router → middleware → dependency auth → service → SQLAlchemy/Redis → response), các worker backend, và phần giao tiếp sang chatbot/gaze ở phía backend.
 > Nguồn: code hiện tại, `benchmarks/baseline/20261120T180000Z-baseline/` (k6 + `pg_stat_statements` + EXPLAIN), và đo trực tiếp trên stack dev.
 > Không sửa code. Các số đo local chỉ để xác định bậc độ lớn; baseline benchmark có dataset nhỏ hơn production.

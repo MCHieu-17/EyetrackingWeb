@@ -1,6 +1,6 @@
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { fixtures, login } from "./support/fixtures";
+import { authenticate, fixtures } from "./support/fixtures";
 
 const enabled = process.env.E2E_GAZE === "1";
 const FACE = path.resolve(
@@ -45,11 +45,12 @@ async function stubCamera(page: Page): Promise<void> {
 test.describe("hiệu chỉnh điểm nhìn", () => {
   test.skip(!enabled, "Đặt E2E_GAZE=1 và chạy stack gaze thật");
 
-  test("student hiệu chỉnh đủ 25 điểm rồi vào reader", async ({ page }) => {
+  test("student hiệu chỉnh đủ 25 điểm rồi vào reader", async ({ page, request }) => {
     test.setTimeout(180_000);
     const data = fixtures();
     await stubCamera(page);
-    await login(page, "student@school.edu.vn");
+    await authenticate(page, request, "student");
+    await page.goto("/student");
     await expect(page).toHaveURL(/\/student/);
 
     await page.goto(

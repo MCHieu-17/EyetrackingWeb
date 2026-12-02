@@ -1,0 +1,9 @@
+query,calls,plans,total_exec_time,mean_exec_time,total_plan_time,rows,shared_blks_hit,shared_blks_read,temp_blks_written
+"WITH visit_page AS 
+(SELECT course_visits.id AS visit_id 
+FROM course_visits JOIN enrollments ON enrollments.id = course_visits.enrollment_id 
+WHERE enrollments.course_id = $1::UUID ORDER BY course_visits.started_at DESC 
+ LIMIT $2::INTEGER",1,1,8.012332,8.012332,1.395529,200,1724,0,0
+"SELECT courses.id, courses.owner_id, courses.created_by, courses.title, courses.description, courses.thumbnail_url, courses.status, courses.published_at, courses.show_gaze_dot, courses.show_camera_preview, courses.require_calibration, cours",20,0,0.7193559999999999,0.0359678,0,20,20,0,0
+BEGIN,40,0,0.055846,0.00139615,0,0,0,0,0
+ROLLBACK,40,0,0.03763999999999999,0.000941,0,0,0,0,0

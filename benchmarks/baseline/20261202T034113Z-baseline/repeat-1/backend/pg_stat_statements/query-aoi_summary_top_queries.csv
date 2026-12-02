@@ -1,0 +1,11 @@
+query,calls,plans,total_exec_time,mean_exec_time,total_plan_time,rows,shared_blks_hit,shared_blks_read,temp_blks_written
+"SELECT grouping(anon_1.lesson_id) AS g_lesson, grouping(anon_1.slide_id) AS g_slide, grouping(anon_1.student_id) AS g_student, grouping(anon_1.visit_key) AS g_visit, anon_2.key AS label, anon_1.lesson_id, anon_1.slide_id, anon_1.student_id,",20,6,1986.4213580000003,99.32106789999997,5.607443,24060,392836,0,0
+"SELECT count(*) FILTER (WHERE $17) AS content_view_count, count(*) FILTER (WHERE anon_1.dwell_ms < $1::INTEGER) AS short_view_count, count(DISTINCT anon_1.visit_key) FILTER (WHERE $18) AS visit_count, count(DISTINCT anon_1.student_id) FILTE",20,6,406.057596,20.302879800000003,9.527874,20,102731,0,0
+"SELECT grouping(anon_1.lesson_id) AS g_lesson, grouping(anon_1.slide_id) AS g_slide, grouping(anon_1.student_id) AS g_student, grouping(anon_1.visit_key) AS g_visit, anon_1.lesson_id, anon_1.lesson_title, anon_1.lesson_kind, anon_1.slide_id",20,6,382.61417600000004,19.1307088,7.8548279999999995,55600,541529,0,0
+"SELECT aois.label, aois.code, aois.name 
+FROM aois 
+WHERE aois.slide_id IN ($2::UUID, $3::UUID, $4::UUID, $5::UUID, $6::UUID, $7::UUID, $8::UUID, $9::UUID, $10::UUID, $11::UUID, $12::UUID, $13::UUID, $14::UUID, $15::UUID, $16::UUID, $17::UU",20,21,1.70573,0.0852865,2.797262999999999,4800,247,0,0
+"SELECT courses.id, courses.owner_id, courses.created_by, courses.title, courses.description, courses.thumbnail_url, courses.status, courses.published_at, courses.show_gaze_dot, courses.show_camera_preview, courses.require_calibration, cours",20,0,0.819743,0.04098714999999999,0,20,20,0,0
+BEGIN,40,0,0.090925,0.0022731249999999995,0,0,0,0,0
+ROLLBACK,40,0,0.043803999999999996,0.0010951000000000001,0,0,0,0,0
+SELECT 1,1,0,0.0028799999999999997,0.0028799999999999997,0,1,0,0,0

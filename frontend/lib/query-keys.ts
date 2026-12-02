@@ -12,6 +12,12 @@ export const queryKeys = {
   admin: {
     studentsRoot: ["admin", "students"] as const,
     students: (query: string) => ["admin", "students", query] as const,
+    teachersRoot: ["admin", "teachers"] as const,
+    teachers: (query: string) => ["admin", "teachers", query] as const,
+    coursesRoot: ["admin", "courses"] as const,
+    courses: (query: string) => ["admin", "courses", query] as const,
+    courseTeachers: (courseId: string) =>
+      ["admin", "course-teachers", courseId] as const,
     dbSchema: ["admin", "db", "schema"] as const,
     dbTableRows: (params: AdminDbTableRowsParams | null) =>
       ["admin", "db", "table-rows", params] as const,

@@ -1,8 +1,12 @@
 from datetime import datetime
+from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from app.schemas.common import CamelModel
+
+# Hướng chặn chuyển slide của giới hạn thời gian tối thiểu mỗi slide.
+SlideDwellScope = Literal["forward", "backward", "both"]
 
 
 class CourseCreateIn(CamelModel):
@@ -16,6 +20,10 @@ class CourseCreateIn(CamelModel):
     require_calibration: bool = True
     # Cho phép dùng trợ lý học tập trong cả khóa (ẩn/hiện toàn bộ khóa).
     show_chatbot: bool = True
+    # Bắt buộc ở lại mỗi slide ít nhất `slide_min_dwell_seconds` giây.
+    slide_min_dwell_enabled: bool = False
+    slide_min_dwell_seconds: int = Field(default=15, ge=1, le=600)
+    slide_min_dwell_scope: SlideDwellScope = "forward"
 
 
 class CourseUpdateIn(CamelModel):
@@ -26,6 +34,31 @@ class CourseUpdateIn(CamelModel):
     show_camera_preview: bool | None = None
     require_calibration: bool | None = None
     show_chatbot: bool | None = None
+    slide_min_dwell_enabled: bool | None = None
+    slide_min_dwell_seconds: int | None = Field(default=None, ge=1, le=600)
+    slide_min_dwell_scope: SlideDwellScope | None = None
+
+
+class CourseSlideDwellIn(CamelModel):
+    """Cập nhật riêng thiết lập giới hạn thời gian mỗi slide.
+
+    Ba trường đi cùng nhau trong một request nên route không cần hai lần ghi
+    và không có trạng thái trung gian (bật nhưng thiếu số giây).
+    """
+
+    slide_min_dwell_enabled: bool | None = None
+    slide_min_dwell_seconds: int | None = Field(default=None, ge=1, le=600)
+    slide_min_dwell_scope: SlideDwellScope | None = None
+
+    @model_validator(mode="after")
+    def _require_any_field(self) -> "CourseSlideDwellIn":
+        if (
+            self.slide_min_dwell_enabled is None
+            and self.slide_min_dwell_seconds is None
+            and self.slide_min_dwell_scope is None
+        ):
+            raise ValueError("Cần ít nhất một trường thiết lập thời gian slide")
+        return self
 
 
 class ModuleCreateIn(CamelModel):
@@ -115,6 +148,10 @@ class TeacherCourseOut(CamelModel):
     show_camera_preview: bool = False  # cờ cấp khóa: cho SV thấy khung camera
     require_calibration: bool = True  # cờ cấp khóa: bắt buộc hiệu chỉnh trước khi học
     show_chatbot: bool = True  # cờ cấp khóa: cho SV dùng trợ lý học tập
+    # Cờ cấp khóa: bắt buộc ở lại mỗi slide ít nhất N giây trước khi chuyển.
+    slide_min_dwell_enabled: bool = False
+    slide_min_dwell_seconds: int = 15
+    slide_min_dwell_scope: SlideDwellScope = "forward"
 
 
 class LessonItemOut(CamelModel):
@@ -148,6 +185,10 @@ class CourseOutlineOut(CamelModel):
     require_calibration: bool = True
     # Cờ cấp khóa: cho sinh viên dùng trợ lý học tập trong mọi bài của khóa.
     show_chatbot: bool = True
+    # Cờ cấp khóa: bắt buộc ở lại mỗi slide ít nhất N giây trước khi chuyển.
+    slide_min_dwell_enabled: bool = False
+    slide_min_dwell_seconds: int = 15
+    slide_min_dwell_scope: SlideDwellScope = "forward"
 
 
 class CourseSummaryOut(CamelModel):

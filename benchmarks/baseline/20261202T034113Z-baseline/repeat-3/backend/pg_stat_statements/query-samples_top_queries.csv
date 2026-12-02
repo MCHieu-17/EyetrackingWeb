@@ -1,0 +1,8 @@
+query,calls,plans,total_exec_time,mean_exec_time,total_plan_time,rows,shared_blks_hit,shared_blks_read,temp_blks_written
+"SELECT gaze_samples.id, gaze_samples.content_view_id, gaze_samples.layout_id, gaze_samples.client_batch_id, gaze_samples.sequence, gaze_samples.event_time, gaze_samples.viewport_x, gaze_samples.viewport_y, gaze_samples.slide_x, gaze_samples",20,6,13.705328999999997,0.6852664500000001,0.750683,3600,200,0,0
+"SELECT content_views.id, content_views.session_id, content_views.slide_id, content_views.surface, content_views.sequence_no, content_views.started_at, content_views.ended_at, content_views.gaze_count, content_views.on_slide_gaze_count, cont",20,6,2.4453929999999997,0.12226964999999997,2.076128,20,195,0,0
+"SELECT min(gaze_samples.event_time) AS min_1 
+FROM gaze_samples 
+WHERE gaze_samples.content_view_id = $1::UUID",20,6,0.7817090000000001,0.03908545000000001,1.17533,20,86,0,0
+BEGIN,40,0,0.057853,0.001446325,0,0,0,0,0
+ROLLBACK,40,0,0.036432000000000006,0.0009107999999999998,0,0,0,0,0

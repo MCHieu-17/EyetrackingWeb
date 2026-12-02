@@ -26,7 +26,7 @@ sys.path.insert(0, "/app")
 sys.path.insert(0, str(Path(__file__).resolve().parent / "tools"))
 
 try:
-    from bench import create_ready_session, encode_frame
+    from bench import _delete, _post, create_ready_session, encode_frame
 except ImportError as exc:  # pragma: no cover
     raise SystemExit(f"Không import được tools/bench.py: {exc}") from exc
 
@@ -51,14 +51,18 @@ def health(url: str) -> dict | None:
         return None
 
 
-async def run_client(ws_url: str, sid: str, jpeg: bytes, fps: float, duration: float) -> dict:
+async def run_client(ws_url: str, sid: str, jpeg: bytes, fps: float, duration: float, token: str) -> dict:
     interval = 1.0 / fps
     send_times: dict[int, float] = {}
     rtts: list[float] = []
     statuses: dict[str, int] = {}
     sent = received = 0
 
-    async with websockets.connect(f"{ws_url}/session/{sid}/stream", max_size=2 * 1024 * 1024) as ws:
+    async with websockets.connect(
+        f"{ws_url}/session/{sid}/stream",
+        subprotocols=[token] if token else None,
+        max_size=2 * 1024 * 1024,
+    ) as ws:
 
         async def reader() -> None:
             nonlocal received
@@ -111,23 +115,20 @@ async def run_client(ws_url: str, sid: str, jpeg: bytes, fps: float, duration: f
 
 
 async def run_scenario(
-    base_url: str, ws_url: str, image: bytes, sessions: int, fps: float, duration: float
+    base_url: str, ws_url: str, image: bytes, tokens: list[str], fps: float, duration: float
 ) -> dict:
     before = health(base_url)
-    sids = [create_ready_session(base_url, image) for _ in range(sessions)]
+    ready = []
+    sessions = len(tokens)
     try:
+        for token in tokens:
+            ready.append((create_ready_session(base_url, image, token), token))
         results = await asyncio.gather(
-            *(run_client(ws_url, sid, image, fps, duration) for sid in sids)
+            *(run_client(ws_url, sid, image, fps, duration, token) for sid, token in ready)
         )
     finally:
-        for sid in sids:
-            try:
-                urllib.request.urlopen(
-                    urllib.request.Request(f"{base_url}/session/{sid}", method="DELETE"),
-                    timeout=5,
-                ).read()
-            except Exception:
-                pass
+        for sid, token in ready:
+            _delete(f"{base_url}/session/{sid}", token)
     after = health(base_url)
 
     sent = sum(item["sent"] for item in results)
@@ -170,6 +171,8 @@ def main() -> int:
     parser.add_argument("--width", type=int, default=0)
     parser.add_argument("--quality", type=float, default=0.78)
     parser.add_argument("--out", required=True)
+    parser.add_argument("--backend-url", default="http://backend:8001")
+    parser.add_argument("--token-file", type=Path)
     args = parser.parse_args()
 
     base_url = args.url.rstrip("/")
@@ -196,11 +199,24 @@ def main() -> int:
             raise SystemExit("JPEG encode failed")
         image = encoded.tobytes()
     levels = [int(item) for item in args.sessions.split(",") if item.strip()]
+    students = None
+    if args.token_file:
+        credentials = json.loads(args.token_file.read_text())
+        if max(levels) > len(credentials["students"]):
+            raise SystemExit("Thiếu tài khoản riêng cho gaze WS")
+        students = credentials["students"]
+        course_id = credentials["ids"]["core_course_id"]
+        token_url = f"{args.backend_url.rstrip('/')}/api/courses/{course_id}/gaze-token"
     scenarios = []
     for sessions in levels:
+        tokens = (
+            [_post(token_url, student["token"])["token"] for student in students[:sessions]]
+            if students is not None
+            else [""] * sessions
+        )
         print(f"[gaze] sessions={sessions} fps={args.fps} duration={args.duration}s")
         scenarios.append(
-            asyncio.run(run_scenario(base_url, ws_url, image, sessions, args.fps, args.duration))
+            asyncio.run(run_scenario(base_url, ws_url, image, tokens, args.fps, args.duration))
         )
     payload = {
         "url": base_url,

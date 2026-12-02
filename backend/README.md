@@ -39,6 +39,7 @@ backend/app/
 │   ├── chat_transport.py# HTTP/SSE transport tới chatbot
 │   ├── study_chat.py    # authorization + persistence + stream lifecycle
 │   └── admin_db*.py     # read-only query, validation, serialization
+│   └── admin_courses.py # admin phân công GV vào khóa (đồng chủ khóa)
 ```
 
 Không còn bảng versioning nội dung. Sửa course/module/lesson/slide đã publish có
@@ -122,6 +123,17 @@ metrics là derived và có thể tính lại. `view_layouts` cũ có `slide_rec
 định) để dựng lại từ khung `slide` + kích thước trang PDF và enqueue phân tích
 lại.
 
+### Thiết lập cấp khóa học
+
+`courses` giữ các cờ áp cho toàn khóa: `show_gaze_dot`, `show_camera_preview`,
+`require_calibration`, `show_chatbot`, và bộ `slide_min_dwell_*` (bật/tắt, số
+giây 1–600, hướng chặn `forward|backward|both`). Mỗi cờ có route PATCH riêng
+dưới `/teacher/courses/{id}` (`/gaze-dot`, `/camera-preview`,
+`/require-calibration`, `/chatbot`, `/slide-dwell`) và đều bump `updated_at`
+để cache outline 60s bị bỏ qua. Giới hạn thời gian mỗi slide chỉ được reader
+áp dụng (best-effort): backend không từ chối `presentations`/gaze vì lý do
+này, và không ghi thêm dữ liệu nào.
+
 ### Chatbot
 
 Backend lưu lịch sử `chat_sessions/chat_messages`, gọi chatbot nội bộ qua
@@ -140,6 +152,12 @@ OAuth/`oauth_accounts`.
 `/admin/...` quản lý user và truy vấn DB read-only qua `admin_reader`:
 transaction read-only, statement/lock timeout, giới hạn dòng/response, không
 đọc password/auth/OTP.
+
+Admin cũng phân công giáo viên vào khóa qua `admin_courses.py`: thêm row
+`course_teachers`/xoá row. Giáo viên được phân công là **đồng chủ khóa** —
+`services/access.py:can_manage_course` trả `True` nên họ có toàn quyền như
+`courses.owner_id` (sửa nội dung, publish, xoá khóa). Sau mỗi thay đổi phân
+công, cache `course:access:<user>:<course>` bị xoá để quyền có hiệu lực ngay.
 
 ## API docs
 

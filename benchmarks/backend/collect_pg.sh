@@ -21,6 +21,9 @@ psql() {
     -d "${BENCH_DB:-eyetracking_bench}" -X -q "$@"
 }
 
+LIMIT_CLAUSE="LIMIT 100"
+case "$LABEL" in query-*) LIMIT_CLAUSE="" ;; esac
+
 if [ "$LABEL" = "reset" ]; then
   psql -c "CREATE EXTENSION IF NOT EXISTS pg_stat_statements;" >/dev/null 2>&1
   # Đo parse/plan prepared-statement: cần track_planning bật ở cluster bench.
@@ -46,12 +49,14 @@ psql -c "\copy (
     shared_blks_read,
     temp_blks_written
   FROM pg_stat_statements
-  WHERE query NOT ILIKE '%pg_stat_statements%'
+  WHERE dbid = (SELECT oid FROM pg_database WHERE datname = current_database())
+    AND toplevel
+    AND query NOT ILIKE '%pg_stat_statements%'
     AND query NOT ILIKE '%ALTER ROLE%'
     AND query NOT ILIKE '%CREATE ROLE%'
     AND query NOT ILIKE '%PASSWORD%'
   ORDER BY total_exec_time DESC
-  LIMIT 100
+  $LIMIT_CLAUSE
 ) TO STDOUT WITH CSV HEADER" > "$OUT/${LABEL}_top_queries.csv"
 
 psql -c "\copy (

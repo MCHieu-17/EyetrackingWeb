@@ -27,6 +27,11 @@ for (const file of files) {
   if (!match) continue;
   const [, page, form] = match;
   const data = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8'));
+  const expected = new URL(data.requestedUrl);
+  const actual = new URL(data.finalDisplayedUrl || data.finalUrl);
+  if (data.runtimeError || expected.pathname !== actual.pathname || expected.search !== actual.search) {
+    throw new Error(`Lighthouse ${file} đo sai URL hoặc thất bại: ${actual.pathname}`);
+  }
   const audits = data.audits || {};
   const metrics = {
     score: data.categories?.performance?.score ?? null,

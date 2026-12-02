@@ -20,6 +20,7 @@ import {
   useMyEnrollments,
 } from "@/hooks/use-student";
 import { useRuntimeConfig } from "@/hooks/use-runtime-config";
+import { useSlideDwell } from "@/hooks/use-slide-dwell";
 import {
   createLearningSession,
   endLearningSession,
@@ -377,6 +378,15 @@ export function ReaderContent({ courseId }: { courseId: string }) {
     setPendingCitation(null);
   }
   const currentContent = slides[currentSlide];
+  // Giới hạn thời gian tối thiểu mỗi slide (cờ cấp khóa). Quiz không có slide
+  // để tính; slide đang tải thì chưa bắt đầu đếm.
+  const dwell = useSlideDwell({
+    enabled: course?.slideMinDwellEnabled === true,
+    seconds: course?.slideMinDwellSeconds ?? 0,
+    scope: course?.slideMinDwellScope ?? "forward",
+    slideKey: `${activeLessonId}:${activeIsQuiz ? "quiz" : currentSlide}`,
+    active: !activeIsQuiz && !slidesLoading,
+  });
 
   const slidePdfUrl = useMemo(
     () => resolveMediaUrl(currentContent?.pdfUrl),
@@ -703,16 +713,16 @@ export function ReaderContent({ courseId }: { courseId: string }) {
     const onKeyDown = (event: KeyboardEvent) => {
       // Giữ phím không được tạo luồng đổi slide/presentation không kiểm soát.
       if (event.repeat) return;
-      if (event.key === "ArrowRight") {
+      if (event.key === "ArrowRight" && dwell.canLeaveForward) {
         setCurrentSlide((value) => getNextSlideIndex(value, total));
       }
-      if (event.key === "ArrowLeft") {
+      if (event.key === "ArrowLeft" && dwell.canLeaveBackward) {
         setCurrentSlide((value) => getPreviousSlideIndex(value));
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [total]);
+  }, [total, dwell.canLeaveForward, dwell.canLeaveBackward]);
 
   // Đóng mọi phiên còn sống khi rời trang. closeLearningSession xóa ID trước khi gọi API.
   useEffect(() => {
@@ -758,22 +768,36 @@ export function ReaderContent({ courseId }: { courseId: string }) {
 
       const index = findCitationSlideIndex(citation, slides);
       if (index >= 0) {
+        // Citation nhảy sang slide khác cũng là rời slide hiện tại: áp cùng
+        // giới hạn thời gian. Trả true để chat không mở dialog thay thế.
+        if (index > currentSlide && !dwell.canLeaveForward) return true;
+        if (index < currentSlide && !dwell.canLeaveBackward) return true;
         setCurrentSlide(index);
       } else {
         setPendingCitation(citation);
       }
       return true;
     },
-    [activeLessonId, allItems, selectLesson, slides],
+    [
+      activeLessonId,
+      allItems,
+      selectLesson,
+      slides,
+      currentSlide,
+      dwell.canLeaveForward,
+      dwell.canLeaveBackward,
+    ],
   );
 
   const goToPreviousSlide = useCallback(() => {
+    if (!dwell.canLeaveBackward) return;
     setCurrentSlide((value) => getPreviousSlideIndex(value));
-  }, []);
+  }, [dwell.canLeaveBackward]);
 
   const goToNextSlide = useCallback(() => {
+    if (!dwell.canLeaveForward) return;
     setCurrentSlide((value) => getNextSlideIndex(value, total));
-  }, [total]);
+  }, [dwell.canLeaveForward, total]);
 
   if (courseLoading) {
     return <ReaderLoading />;
@@ -820,6 +844,12 @@ export function ReaderContent({ courseId }: { courseId: string }) {
       showGazeDot={showGazeDot}
       gazeDot={gazeDot}
       displayGuard={displayGuard}
+      slideDwell={{
+        canGoForward: dwell.canLeaveForward,
+        canGoBackward: dwell.canLeaveBackward,
+        remainingSeconds: dwell.remainingSeconds,
+        totalSeconds: Math.ceil(dwell.totalMs / 1000),
+      }}
     />
   );
 }

@@ -62,8 +62,10 @@ def main() -> int:
     }
     target = Path(args.out)
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(json.dumps(out, ensure_ascii=False, indent=2) + "\n")
-    target.chmod(0o644)
+    fd = os.open(target, os.O_CREAT | os.O_WRONLY | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as output:
+        json.dump(out, output, ensure_ascii=False, indent=2)
+        output.write("\n")
     print(f"wrote {target} ({len(out['students'])} student tokens)")
     return 0
 

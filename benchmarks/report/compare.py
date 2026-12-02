@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""So sánh hai summary.json và xuất bảng delta."""
+"""So sánh metric theo tên kịch bản, mức tải và cấu hình đo."""
 
 from __future__ import annotations
 
@@ -7,53 +7,75 @@ import argparse
 import json
 from pathlib import Path
 
-
-def flatten(value, prefix=""):
-    out = {}
-    if isinstance(value, dict):
-        for key, item in value.items():
-            out.update(flatten(item, f"{prefix}.{key}" if prefix else str(key)))
-    elif isinstance(value, (int, float)) and not isinstance(value, bool):
-        out[prefix] = float(value)
-    return out
+from metrics import aggregate, differences
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--baseline", required=True)
-    parser.add_argument("--after", required=True)
-    parser.add_argument("--out", required=True)
-    args = parser.parse_args()
-
-    base = flatten(json.loads((Path(args.baseline) / "summary.json").read_text()))
-    after = flatten(json.loads((Path(args.after) / "summary.json").read_text()))
-    keys = sorted(set(base) & set(after))
-    rows = []
-    for key in keys:
-        b, a = base[key], after[key]
-        if b == 0:
-            delta = None
-        else:
-            delta = (a - b) / abs(b)
-        rows.append((key, b, a, delta))
+def report(base, after, base_label, after_label):
+    base_metrics = base.get("metrics") or aggregate([base])
+    after_metrics = after.get("metrics") or aggregate([after])
+    missing, _ = differences(base_metrics, after_metrics)
+    _, config_changes = differences(base.get("configuration", {}), after.get("configuration", {}))
+    issues = [
+        *(f"Baseline: {issue}" for issue in base.get("issues", [])),
+        *(f"After: {issue}" for issue in after.get("issues", [])),
+    ]
+    if not base.get("configuration") or not after.get("configuration"):
+        issues.append("Thiếu cấu hình của ít nhất một run; chưa xác nhận được khả năng đối chiếu.")
+    if base.get("completed_repeats") != after.get("completed_repeats"):
+        issues.append("Số lượt đo hoàn thành khác nhau.")
+    common = sorted(base_metrics.keys() & after_metrics.keys())
+    if not common:
+        issues.append("Không có metric chung.")
 
     lines = [
-        "# Benchmark comparison",
-        "",
-        f"- baseline: `{args.baseline}`",
-        f"- after: `{args.after}`",
-        "",
-        "| Metric | Baseline | After | Delta |",
-        "|---|---:|---:|---:|",
+        "# So sánh benchmark", "", f"- Baseline: `{base_label}`",
+        f"- After: `{after_label}`", "",
     ]
-    for key, b, a, delta in rows:
-        pct = "-" if delta is None else f"{delta * 100:+.2f}%"
-        lines.append(f"| {key} | {b:.3f} | {a:.3f} | {pct} |")
-    out = Path(args.out)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text("\n".join(lines) + "\n")
-    print(f"wrote {out} ({len(rows)} metrics)")
-    return 0
+    for key, (before, current) in config_changes.items():
+        issues.append(f"Cấu hình {key} khác nhau: {before!r} → {current!r}")
+    if issues or missing:
+        lines += ["## Điều kiện so sánh", ""]
+        lines += [f"- {issue}" for issue in issues]
+        for key in missing:
+            side = "baseline" if key not in base_metrics else "after"
+            lines.append(f"- Thiếu `{key}` ở {side}.")
+        lines.append("")
+
+    lines += [
+        "| Metric | Baseline median [min–max], n | After median [min–max], n | Δ tuyệt đối | Δ % |",
+        "|---|---:|---:|---:|---:|",
+    ]
+    for key in common:
+        before = base_metrics[key]
+        current = after_metrics[key]
+
+        def fmt(record):
+            return f"{record['median']:.4g} [{record['min']:.4g}–{record['max']:.4g}], {record['n']}"
+
+        delta = current["median"] - before["median"]
+        pct = f"{delta / abs(before['median']):+.2%}" if before["median"] else "—"
+        if config_changes:
+            pct = "—"
+        absolute = "—" if config_changes else f"{delta:+.4g}"
+        escaped = key.replace("|", "\\|")
+        lines.append(f"| `{escaped}` | {fmt(before)} | {fmt(current)} | {absolute} | {pct} |")
+    return "\n".join(lines) + "\n", bool(issues or missing)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--baseline", required=True, type=Path)
+    parser.add_argument("--after", required=True, type=Path)
+    parser.add_argument("--out", required=True, type=Path)
+    args = parser.parse_args()
+
+    baseline = json.loads((args.baseline / "summary.json").read_text())
+    after = json.loads((args.after / "summary.json").read_text())
+    markdown, incomplete = report(baseline, after, args.baseline, args.after)
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    args.out.write_text(markdown)
+    print(f"wrote {args.out}")
+    return int(incomplete)
 
 
 if __name__ == "__main__":

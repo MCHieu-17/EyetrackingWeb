@@ -5,7 +5,7 @@
 > (`tools/collect.py`, `tools/evaluate.py`, `benchmark/*.py`) **không** còn trong
 > repo này; lệnh `python tools/...` bên dưới chỉ chạy trong repo nghiên cứu đó.
 > Dữ liệu ảnh mặt và kết quả thô nằm ở `benchmarks/gaze/testdata/` (gitignored)
-> và `benchmarks/gaze/research-results/`.
+> và `benchmarks/gaze/research-results/` ở revision `c715e4a8c732dbdef631ad82f9b0baf1589bc466`.
 
 Tài liệu này mô tả **pipeline eye tracking** của project, **hợp đồng dữ liệu** giữa các
 tầng, và **các lựa chọn mô hình** (bộ phát hiện khuôn mặt, kích thước UniGaze, precision,

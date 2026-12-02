@@ -2,7 +2,7 @@
 
 import type { RefObject } from "react";
 import { LazyInlineQuiz } from "@/components/quiz/lazy-inline-quiz";
-import { ReaderFrame } from "@/components/reader/reader-frame";
+import { ReaderFrame, type SlideDwellState } from "@/components/reader/reader-frame";
 import { LazyStudyAssistantChat } from "@/components/assistant/lazy-study-assistant-chat";
 import { DisplayGuardOverlay } from "@/components/display-guard/display-guard-overlay";
 import type { DisplayGuardState } from "@/hooks/use-display-guard";
@@ -52,6 +52,8 @@ export interface ReaderViewProps {
   showGazeDot: boolean;
   gazeDot: GazeDotPosition | null;
   displayGuard: DisplayGuardState;
+  /** Giới hạn thời gian tối thiểu mỗi slide (cờ cấp khóa). */
+  slideDwell?: SlideDwellState | null;
 }
 
 /**
@@ -91,6 +93,7 @@ export function ReaderView({
   showGazeDot,
   gazeDot,
   displayGuard,
+  slideDwell = null,
 }: ReaderViewProps) {
   const quizContent = quizId ? (
     <LazyInlineQuiz
@@ -124,6 +127,7 @@ export function ReaderView({
         onSelectLesson={onSelectLesson}
         onPrevSlide={onPrevSlide}
         onNextSlide={onNextSlide}
+        slideDwell={slideDwell}
         gazeSource={gazeSource}
         calibrationRequired={calibrationRequired}
         banners={

@@ -32,7 +32,6 @@ const PAGES = [
   ["home", null, "/"],
   ["login", null, "/account/login"],
   ["register", null, "/account/register"],
-  ["try", null, "/try"],
   ["student_home", "student", "/student"],
   ["student_profile", "student", "/student/profile"],
   ["student_prepare", "student", `/student/courses/${course}/prepare`],

@@ -66,6 +66,17 @@ class Course(Base):
     show_chatbot: Mapped[bool] = mapped_column(
         nullable=False, server_default=text("true")
     )
+    # Giới hạn thời gian tối thiểu phải ở lại một slide trước khi được chuyển.
+    # Ba cột đi cùng nhau: bật/tắt, số giây và hướng chặn.
+    slide_min_dwell_enabled: Mapped[bool] = mapped_column(
+        nullable=False, server_default=text("false")
+    )
+    slide_min_dwell_seconds: Mapped[int] = mapped_column(
+        nullable=False, server_default=text("15")
+    )
+    slide_min_dwell_scope: Mapped[str] = mapped_column(
+        String(16), nullable=False, server_default=text("'forward'")
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=text("now()")
     )

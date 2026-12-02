@@ -1,5 +1,7 @@
 # Perf roadmap — GazeEdu / EyeLearning
 
+> Artifact lịch sử đọc bằng `git show c715e4a8c732dbdef631ad82f9b0baf1589bc466:<đường dẫn>`.
+
 > Nguồn: `docs/perf-audit.md`; baseline `benchmarks/baseline/20261120T180000Z-baseline` (quick, profile `single`).
 > Kết quả tổng hợp baseline → sau 10 phase và artifact còn giữ: `docs/perf-results.md`.
 > Run-id trong các mục **Kết quả benchmark** là artifact lịch sử đã dọn khỏi repo;

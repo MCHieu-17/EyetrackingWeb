@@ -18,8 +18,9 @@ Dữ liệu và kết quả thô:
 
 - Ảnh mặt 100 target / 800 frame: `benchmarks/gaze/testdata/20261124_175802_frontal/`
   (gitignored, không commit vì là dữ liệu khuôn mặt thật).
-- JSON kết quả từng cấu hình: `benchmarks/gaze/research-results/`.
+- JSON kết quả từng cấu hình thuộc `benchmarks/gaze/research-results/` ở revision
+  `c715e4a8c732dbdef631ad82f9b0baf1589bc466`. Dùng `git show <revision>:<đường dẫn JSON>` để xem nguồn.
 
-Số đo của pipeline hiện tại (ONNX, không MediaPipe/torch) nằm ở
+Số đo lịch sử của pipeline ONNX thuộc cùng revision và nằm ở
 `benchmarks/baseline/{pre-onnx,post-onnx,post-landmarker-onnx}/` và được tổng hợp
 trong `services/gaze/README.md`.

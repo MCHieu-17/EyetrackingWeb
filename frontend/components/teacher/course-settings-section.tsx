@@ -7,20 +7,27 @@ import { CourseCalibrationToggle } from "@/components/teacher/calibration-toggle
 import { CourseCameraPreviewToggle } from "@/components/teacher/camera-preview-toggle";
 import { CourseChatbotToggle } from "@/components/teacher/chatbot-toggle";
 import { CourseGazeDotToggle } from "@/components/teacher/gaze-dot-toggle";
+import {
+  CourseSlideDwellToggle,
+  type SlideDwellPatch,
+} from "@/components/teacher/slide-dwell-toggle";
 import { useTeacherCourses } from "@/hooks/use-teacher";
 import {
   setCourseCameraPreview,
   setCourseChatbot,
   setCourseGazeDot,
   setCourseRequireCalibration,
+  setCourseSlideDwell,
 } from "@/lib/api/teacher";
-import { updateCourseFlag } from "./course-settings-cache";
+import type { SlideDwellScope } from "@/lib/types/domain";
+import { updateCourseSetting } from "./course-settings-cache";
 
 /**
  * Khối "Thiết lập khóa học" nằm trong tab Thông tin.
  *
- * Bốn công tắc áp cho toàn khóa: bắt buộc hiệu chỉnh điểm nhìn, hiển thị
- * khung camera, hiển thị chấm điểm nhìn và cho dùng trợ lý học tập.
+ * Năm thiết lập áp cho toàn khóa: bắt buộc hiệu chỉnh điểm nhìn, hiển thị
+ * khung camera, hiển thị chấm điểm nhìn, cho dùng trợ lý học tập và bắt buộc ở
+ * lại mỗi slide đủ N giây trước khi chuyển.
  */
 export function CourseSettingsSection({
   courseId,
@@ -38,10 +45,15 @@ export function CourseSettingsSection({
   const [showCameraPreview, setShowCameraPreview] = useState(false);
   const [requireCalibration, setRequireCalibration] = useState(true);
   const [showChatbot, setShowChatbot] = useState(true);
+  const [slideMinDwellEnabled, setSlideMinDwellEnabled] = useState(false);
+  const [slideMinDwellSeconds, setSlideMinDwellSeconds] = useState(15);
+  const [slideMinDwellScope, setSlideMinDwellScope] =
+    useState<SlideDwellScope>("forward");
   const [busy, setBusy] = useState(false);
   const [cameraBusy, setCameraBusy] = useState(false);
   const [calibrationBusy, setCalibrationBusy] = useState(false);
   const [chatbotBusy, setChatbotBusy] = useState(false);
+  const [dwellBusy, setDwellBusy] = useState(false);
   const [message, setMessage] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
 
   if (course && hydratedId !== course.id) {
@@ -50,13 +62,16 @@ export function CourseSettingsSection({
     setShowCameraPreview(Boolean(course.showCameraPreview));
     setRequireCalibration(course.requireCalibration !== false);
     setShowChatbot(course.showChatbot !== false);
+    setSlideMinDwellEnabled(Boolean(course.slideMinDwellEnabled));
+    setSlideMinDwellSeconds(course.slideMinDwellSeconds ?? 15);
+    setSlideMinDwellScope(course.slideMinDwellScope ?? "forward");
   }
 
   const toggle = async (value: boolean) => {
     setShowGazeDot(value);
     setBusy(true);
     setMessage(null);
-    const error = await updateCourseFlag({
+    const error = await updateCourseSetting({
       queryClient,
       courseId,
       field: "showGazeDot",
@@ -81,7 +96,7 @@ export function CourseSettingsSection({
     setShowCameraPreview(value);
     setCameraBusy(true);
     setMessage(null);
-    const error = await updateCourseFlag({
+    const error = await updateCourseSetting({
       queryClient,
       courseId,
       field: "showCameraPreview",
@@ -106,7 +121,7 @@ export function CourseSettingsSection({
     setRequireCalibration(value);
     setCalibrationBusy(true);
     setMessage(null);
-    const error = await updateCourseFlag({
+    const error = await updateCourseSetting({
       queryClient,
       courseId,
       field: "requireCalibration",
@@ -131,7 +146,7 @@ export function CourseSettingsSection({
     setShowChatbot(value);
     setChatbotBusy(true);
     setMessage(null);
-    const error = await updateCourseFlag({
+    const error = await updateCourseSetting({
       queryClient,
       courseId,
       field: "showChatbot",
@@ -150,6 +165,69 @@ export function CourseSettingsSection({
           },
     );
     setChatbotBusy(false);
+  };
+
+  // Ô giây và hướng lưu riêng từng lần chỉnh; patch nào gửi patch đó để
+  // backend không ghi đè giá trị người khác vừa đổi.
+  const changeSlideDwell = async (patch: SlideDwellPatch) => {
+    const previous = {
+      enabled: slideMinDwellEnabled,
+      seconds: slideMinDwellSeconds,
+      scope: slideMinDwellScope,
+    };
+    const next = {
+      enabled: patch.enabled ?? previous.enabled,
+      seconds: patch.seconds ?? previous.seconds,
+      scope: patch.scope ?? previous.scope,
+    };
+    setSlideMinDwellEnabled(next.enabled);
+    setSlideMinDwellSeconds(next.seconds);
+    setSlideMinDwellScope(next.scope);
+    setDwellBusy(true);
+    setMessage(null);
+
+    const error = await updateCourseSetting({
+      queryClient,
+      courseId,
+      field:
+        patch.enabled !== undefined
+          ? "slideMinDwellEnabled"
+          : patch.seconds !== undefined
+            ? "slideMinDwellSeconds"
+            : "slideMinDwellScope",
+      value: patch.enabled ?? patch.seconds ?? next.scope,
+      request: () =>
+        setCourseSlideDwell(courseId, {
+          ...(patch.enabled !== undefined
+            ? { slideMinDwellEnabled: patch.enabled }
+            : {}),
+          ...(patch.seconds !== undefined
+            ? { slideMinDwellSeconds: patch.seconds }
+            : {}),
+          ...(patch.scope !== undefined
+            ? { slideMinDwellScope: patch.scope }
+            : {}),
+        }),
+    });
+    if (error) {
+      setSlideMinDwellEnabled(previous.enabled);
+      setSlideMinDwellSeconds(previous.seconds);
+      setSlideMinDwellScope(previous.scope);
+      setMessage({ tone: "err", text: `Không đổi được thiết lập: ${error}` });
+    } else if (patch.enabled !== undefined) {
+      setMessage({
+        tone: "ok",
+        text: patch.enabled
+          ? `Đã bật: mỗi slide giữ tối thiểu ${next.seconds} giây.`
+          : "Đã tắt giới hạn thời gian mỗi slide.",
+      });
+    } else {
+      setMessage({
+        tone: "ok",
+        text: "Đã lưu thiết lập thời gian mỗi slide.",
+      });
+    }
+    setDwellBusy(false);
   };
 
   return (
@@ -182,6 +260,15 @@ export function CourseSettingsSection({
         disabled={!canManage}
         busy={chatbotBusy}
         onChange={(value) => void toggleChatbot(value)}
+      />
+
+      <CourseSlideDwellToggle
+        enabled={slideMinDwellEnabled}
+        seconds={slideMinDwellSeconds}
+        scope={slideMinDwellScope}
+        disabled={!canManage}
+        busy={dwellBusy}
+        onChange={(patch) => void changeSlideDwell(patch)}
       />
 
       {!canManage && (

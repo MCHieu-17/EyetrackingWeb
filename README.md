@@ -14,7 +14,7 @@ duyệt, webcam gửi dữ liệu gaze về hệ thống. Backend lưu gaze thô
 |---|---|
 | Giáo viên | Tạo khóa/chương/bài, upload PDF/PPTX/PPT/ODP, soạn quiz, chỉnh AOI, publish, xem thống kê gaze |
 | Học viên | Học slide PDF, làm quiz, chat với trợ lý RAG, calibration webcam và theo dõi hướng nhìn |
-| Admin | Quản lý người dùng, xem/truy vấn CSDL ở chế độ chỉ đọc |
+| Admin | Quản lý người dùng, nâng cấp sinh viên thành giáo viên, phân công giáo viên vào khóa học (đồng chủ khóa), xem/truy vấn CSDL ở chế độ chỉ đọc |
 | Khách (chưa đăng nhập) | Chỉ xem landing page; học, quiz, gaze và trợ lý đều yêu cầu đăng nhập |
 
 ### Thành phần chính
@@ -313,13 +313,14 @@ Sau khi migration hoàn tất và PostgreSQL đang chạy:
 ./scripts/seed_dev.sh
 ```
 
-Script tạo 3 tài khoản mẫu nếu chưa tồn tại, **không ghi đè mật khẩu** của tài
+Script tạo 4 tài khoản mẫu nếu chưa tồn tại, **không ghi đè mật khẩu** của tài
 khoản đã có. Chạy lại nhiều lần vẫn an toàn.
 
 | Email | Mật khẩu | Role |
 |---|---|---|
 | `admin@school.edu.vn` | `Password123!` | admin |
 | `teacher@school.edu.vn` | `Password123!` | teacher |
+| `teacher2@school.edu.vn` | `Password123!` | teacher (đích phân công khóa học) |
 | `student@school.edu.vn` | `Password123!` | student |
 
 Đăng ký bằng email/password đã tắt. Sinh viên tạo tài khoản bằng email trường +
@@ -426,7 +427,7 @@ trường mới và không build lại image.
 | `/student` | Dashboard học viên |
 | `/student/courses/{id}` | Học slide/quiz |
 | `/student/courses/{id}/calibrate` | Calibration webcam |
-| `/admin` | Quản trị người dùng |
+| `/admin` | Quản trị: nâng cấp giáo viên + phân công giáo viên (`?tab=assignment`) |
 | `/admin/database` | Truy vấn CSDL read-only |
 
 Luồng thử nhanh với giáo viên:

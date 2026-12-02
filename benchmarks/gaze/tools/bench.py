@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import os
 import statistics
 import struct
 import time
@@ -28,17 +29,18 @@ except ImportError as exc:  # pragma: no cover - chỉ chạy trong image
     raise SystemExit("Thiếu websockets; chạy trong image gaze.") from exc
 
 
-def _post_json(url: str, payload: dict) -> dict:
+def _post_json(url: str, payload: dict, token: str = "") -> dict:
     data = json.dumps(payload).encode()
     req = urllib.request.Request(
-        url, data=data, headers={"Content-Type": "application/json"}, method="POST"
+        url, data=data, headers={"Content-Type": "application/json", **auth_headers(token)}, method="POST"
     )
     with urllib.request.urlopen(req, timeout=30) as resp:
         return json.loads(resp.read())
 
 
 def _post_multipart(
-    url: str, fields: dict[str, str], field: str, filename: str, content: bytes
+    url: str, fields: dict[str, str], field: str, filename: str, content: bytes,
+    token: str = "",
 ) -> dict:
     boundary = f"----gazebench{uuid.uuid4().hex}"
     chunks: list[bytes] = []
@@ -63,48 +65,50 @@ def _post_multipart(
     req = urllib.request.Request(
         url,
         data=b"".join(chunks),
-        headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
+        headers={"Content-Type": f"multipart/form-data; boundary={boundary}", **auth_headers(token)},
         method="POST",
     )
     with urllib.request.urlopen(req, timeout=30) as resp:
         return json.loads(resp.read())
 
 
-def _post(url: str) -> dict:
-    req = urllib.request.Request(url, data=b"", method="POST")
+def auth_headers(token: str) -> dict[str, str]:
+    return {"Authorization": f"Bearer {token}"} if token else {}
+
+
+def _post(url: str, token: str = "") -> dict:
+    req = urllib.request.Request(url, data=b"", headers=auth_headers(token), method="POST")
     with urllib.request.urlopen(req, timeout=30) as resp:
         return json.loads(resp.read())
 
 
-def _delete(url: str) -> None:
-    req = urllib.request.Request(url, method="DELETE")
+def _delete(url: str, token: str = "") -> None:
+    req = urllib.request.Request(url, headers=auth_headers(token), method="DELETE")
     try:
         urllib.request.urlopen(req, timeout=10).read()
     except Exception:
         pass
 
 
-def create_ready_session(base_url: str, image: bytes) -> str:
+def create_ready_session(base_url: str, image: bytes, token: str = "") -> str:
     created = _post_json(
-        f"{base_url}/session", {"points": [{"id": "c", "x": 0.5, "y": 0.5}]}
+        f"{base_url}/session", {"points": [{"id": "c", "x": 0.5, "y": 0.5}]}, token
     )
     sid = created["session_id"]
-    calibrated = _post_multipart(
-        f"{base_url}/session/{sid}/calibrate",
-        {"point_id": "c"},
-        "image",
-        "face.jpg",
-        image,
-    )
-    if calibrated.get("status") != "accepted":
-        _delete(f"{base_url}/session/{sid}")
-        raise RuntimeError(
-            f"calibrate trả {calibrated.get('status')}; cần ảnh có mặt người"
-        )
-    trained = _post(f"{base_url}/session/{sid}/train")
-    if trained.get("status") != "ok":
-        _delete(f"{base_url}/session/{sid}")
-        raise RuntimeError(f"train trả {trained}")
+    url = f"{base_url}/session/{sid}"
+    try:
+        for _ in range(int(os.environ.get("MIN_SAMPLES", "1"))):
+            calibrated = _post_multipart(
+                f"{url}/calibrate", {"point_id": "c"}, "image", "face.jpg", image, token
+            )
+            if calibrated.get("status") != "accepted":
+                raise RuntimeError(f"calibrate trả {calibrated.get('status')}")
+        trained = _post(f"{url}/train", token)
+        if trained.get("status") != "ok":
+            raise RuntimeError(f"train trả {trained}")
+    except Exception:
+        _delete(url, token)
+        raise
     return sid
 
 

@@ -288,62 +288,15 @@ Số chi tiết từng đợt kèm run-id gốc: `docs/perf-roadmap.md`.
 7. **Lighthouse**: chưa có trên host; cài `lighthouse` + Chrome rồi chạy
    `benchmarks/frontend/lighthouse.sh` để có LCP/TBT.
 
-## 12. Artifact và dọn dẹp
+## 12. Artifact và tái lập
 
-Chỉ giữ hai run trong `benchmarks/baseline/`:
-
-| Run | Vai trò | Kích thước |
-|---|---|---:|
-| `20261120T180000Z-baseline` | Baseline gốc trước tối ưu, nguồn của `perf-audit.md` | 4,8 MB |
-| `20261122T1640Z-after-10phase` | Kết quả sau 10 phase trên code hiện tại | 1,2 MB |
-
-Đã xoá **21 run trung gian**: `phase1`, `phase2`, `phase3-quick`, `phase3-full`,
-`phase3-final-quick`, `phase4`, `phase4-100`, `phase4-final`, `phase5`, `phase51`,
-`phase6`, `phase7`, `phase7-final`, `phase8`, `phase9` ×2, hai run baseline dở
-(`045443Z-baseline`, `062123Z-baseline`) và bộ `pre/post/post2-chat-layout`;
-kèm 2 file `compare-*.md` cũ. Lịch sử vẫn khôi phục được bằng
-`git checkout <commit> -- benchmarks/baseline/<run-id>`.
-
-Hai artifact không tự sinh lại trong run final được bảo toàn:
-
-- `backend/analysis_probe.json`, `export_probe_100k.json`,
-  `export_probe_29k.json`, `maintenance_probe.json` — chạy tay sau `run_all`
-  bằng `docker compose exec`, xem §13.
-- `gaze/capture-ab-calibrated.json` — chép từ run `20261122T062123Z-baseline`
-  (cùng harness, cùng code capture; probe hiện tại không có file calibration
-  UBJ). Nguồn ghi rõ trong `gaze/README.md` của run.
-
-## 13. Tái lập
+Hai run lịch sử `20261120T180000Z-baseline` và `20261122T1640Z-after-10phase`
+nằm trong revision `c715e4a8c732dbdef631ad82f9b0baf1589bc466`. Ví dụ đọc báo cáo so sánh gốc:
 
 ```bash
-# 1. Run chính (build production image, seed baseline, k6 + gaze + chatbot + frontend)
-./benchmarks/run_all.sh --quick --scale baseline \
-  --run-id 20261122T1640Z-after-10phase --keep
-
-# 2. Probe worker/export/retention (stack còn sống nhờ --keep)
-RUN=20261122T1640Z-after-10phase
-DC="docker compose -p eyelearning-bench --env-file .env \
-  -f docker-compose.yml -f benchmarks/stack/docker-compose.bench.yml"
-$DC exec -T backend python /bench/backend/analysis_probe.py \
-  --samples 54000 --chunk-size 3000 \
-  --out /bench/baseline/$RUN/backend/analysis_probe.json
-$DC exec -T backend python /bench/backend/export_probe.py \
-  --samples 100000 --concurrency 5 \
-  --out /bench/baseline/$RUN/backend/export_probe_100k.json
-$DC exec -T backend python /bench/backend/export_probe.py \
-  --samples 29377 --concurrency 1 \
-  --out /bench/baseline/$RUN/backend/export_probe_29k.json
-$DC exec -T backend python /bench/backend/maintenance_probe.py \
-  --old-samples 1000000 --batch-size 10000 \
-  --out /bench/baseline/$RUN/backend/maintenance_probe.json
-
-# 3. Tổng hợp + so sánh
-python3 benchmarks/report/summarize.py --run-dir benchmarks/baseline/$RUN
-python3 benchmarks/report/compare.py \
-  --baseline benchmarks/baseline/20261120T180000Z-baseline \
-  --after benchmarks/baseline/$RUN \
-  --out benchmarks/baseline/$RUN/report/compare-baseline.md
+git show c715e4a8c732dbdef631ad82f9b0baf1589bc466:benchmarks/baseline/20261122T1640Z-after-10phase/report/compare-baseline.md
 ```
 
-Lưu ý thứ tự: `maintenance_probe` xoá gaze cũ trong DB bench nên phải chạy
-**sau cùng**; muốn đo lại trajectory/replay sau đó thì seed lại dataset.
+Cùng revision có các probe worker/export/retention và
+`gaze/capture-ab-calibrated.json` từ lần đo `20261122T062123Z-baseline`.
+Quy trình đo trên ứng dụng hiện tại nằm trong [hướng dẫn benchmark](../benchmarks/README.md).

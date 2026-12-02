@@ -1,0 +1,9 @@
+query,calls,plans,total_exec_time,mean_exec_time,total_plan_time,rows,shared_blks_hit,shared_blks_read,temp_blks_written
+"SELECT courses.id, coalesce(anon_1.students, $1::INTEGER) AS coalesce_1, coalesce(anon_2.sessions, $2::INTEGER) AS coalesce_3, anon_3.on_slide, anon_3.gaze 
+FROM courses LEFT OUTER JOIN (SELECT enrollments.course_id AS course_id, count(enro",1,1,16.313732,16.313732,0.708314,6,1437,0,0
+"SELECT courses.id, courses.owner_id, courses.created_by, courses.title, courses.description, courses.thumbnail_url, courses.status, courses.published_at, courses.show_gaze_dot, courses.show_camera_preview, courses.require_calibration, cours",20,6,4.017856000000001,0.2008928,2.315908,120,96,0,0
+"SELECT course_teachers.course_id 
+FROM course_teachers 
+WHERE course_teachers.teacher_id = $1::UUID",20,6,0.47304499999999994,0.02365225,0.6630849999999999,120,57,0,0
+BEGIN,40,0,0.05348399999999999,0.0013371,0,0,0,0,0
+ROLLBACK,40,0,0.039788,0.0009947,0,0,0,0,0

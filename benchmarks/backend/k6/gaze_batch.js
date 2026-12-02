@@ -29,11 +29,13 @@ const vus = Number(__ENV.VUS || Math.min(25, targets.length));
 const duration = __ENV.DURATION || '30s';
 const batchPerSecond = Number(__ENV.BATCH_PER_SECOND || 1);
 // Mô phỏng browser thật khi đo qua nginx: mỗi VU một cookie gaze_affinity.
+const offset = Number(__ENV.TARGET_OFFSET || 0);
 const affinity = __ENV.AFFINITY === '1';
 
 export const options = {
   vus,
   duration,
+  thresholds: { checks: ['rate==1'] },
   summaryTrendStats: ['avg', 'min', 'med', 'max', 'p(90)', 'p(95)', 'p(99)'],
 };
 
@@ -45,7 +47,7 @@ function isoNow(offsetMs) {
 
 export default function () {
   if (!targets.length) throw new Error('fixtures.gaze_targets empty');
-  const target = targets[(__VU - 1) % targets.length];
+  const target = targets[(__VU - 1 + offset) % targets.length];
   const student = tokens.students[target.token_index % tokens.students.length];
   const start = sequence;
   const end = sequence + samples - 1;

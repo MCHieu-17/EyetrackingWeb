@@ -166,6 +166,9 @@ async def one_request(
     except Exception as exc:  # noqa: BLE001
         error = f"{type(exc).__name__}: {exc}"
 
+    if error is None and ("done" not in marks or not any(answer_parts)):
+        error = "SSE thiếu done hoặc nội dung trả lời"
+
     def ms(mark: str) -> float | None:
         value = marks.get(mark)
         return round((value - started) * 1000, 2) if value is not None else None
@@ -288,6 +291,7 @@ def main() -> int:
     parser.add_argument("--concurrency", default="1,5,10,20")
     parser.add_argument("--repeats", type=int, default=3)
     parser.add_argument("--limit", type=int, default=0)
+    parser.add_argument("--level-pause", type=float, default=0)
     parser.add_argument("--out", required=True)
     args = parser.parse_args()
 
@@ -308,7 +312,9 @@ def main() -> int:
 
     levels = [int(item) for item in args.concurrency.split(",") if item.strip()]
     results = []
-    for level in levels:
+    for index, level in enumerate(levels):
+        if index and args.level_pause:
+            time.sleep(args.level_pause)
         print(f"[chatbot] concurrency={level} repeats={args.repeats}")
         results.append(
             asyncio.run(

@@ -67,16 +67,17 @@ async def test_course_permissions_for_other_and_assigned_teacher(client_factory)
     await login(assigned_client, assigned["email"])
     tree = await assigned_client.get(f"/teacher/courses/{ids['course_id']}")
     assert tree.status_code == 200
+    # Giáo viên được phân công là đồng chủ khóa: sửa metadata và publish được.
     assert (
         await assigned_client.patch(
-            f"/teacher/courses/{ids['course_id']}", json={"title": "Hack"}
+            f"/teacher/courses/{ids['course_id']}", json={"title": "Đồng chủ sửa"}
         )
-    ).status_code == 403
-    assert (
-        await assigned_client.post(
-            f"/teacher/courses/{ids['course_id']}/publish"
-        )
-    ).status_code == 403
+    ).status_code == 200
+    courses = await assigned_client.get("/teacher/courses")
+    assert courses.status_code == 200
+    assert next(
+        c for c in courses.json() if c["id"] == ids["course_id"]
+    )["isOwner"] is True
 
     student_client = await client_factory()
     await login(student_client, student["email"])

@@ -1,0 +1,86 @@
+{
+  "run_id": "before-refactor-20261202",
+  "created_at": "2026-12-02T04:09:05.163085+00:00",
+  "profile": "single",
+  "scale": "baseline",
+  "quick": false,
+  "repeats": 3,
+  "reused_build": false,
+  "reused_dataset": false,
+  "configuration": {
+    "load": {
+      "BENCH_PROFILE": "single",
+      "BENCH_SCALE": "baseline",
+      "BENCH_QUICK": "0",
+      "BENCH_ONLY": "",
+      "K6_IMAGE": "grafana/k6:0.57.0",
+      "LIGHTHOUSE_RUNS": "1",
+      "BENCH_FIXTURE_PAGES": null,
+      "BENCH_INGEST_SLIDES": null,
+      "BENCH_INGEST_LIMIT": null,
+      "BENCH_SCREENSHOTS": null,
+      "BENCH_BASE_URL": null,
+      "WORKER_REPLICAS": "1",
+      "GAZE_REPLICAS": "1",
+      "FRONTEND_REPLICAS": "1"
+    },
+    "tools": {
+      "docker": "29.9.3",
+      "compose": "5.7.1",
+      "python": "3.14.10",
+      "node": "v26.13.1",
+      "lighthouse": "13.6.0",
+      "browser": "159.0.8154.6",
+      "postgres_image": "pgvector/pgvector:0.8.7-pg16",
+      "redis_image": "redis:7.4.11-alpine3.21"
+    },
+    "hardware": {
+      "cpu": "12th Gen Intel(R) Core(TM) i5-12400F",
+      "gpu": "NVIDIA GeForce RTX 3060, 595.91.07",
+      "logical_cpus": 12
+    },
+    "effective_settings": {
+      "backend": {
+        "WEB_CONCURRENCY": "4",
+        "DB_POOL_MIN": "4",
+        "DB_POOL_MAX": "10",
+        "GAZE_FPS": "15"
+      },
+      "gaze": {
+        "DEVICE": "cuda",
+        "UNIGAZE_MODEL": "unigaze_b16_joint",
+        "INFERENCE_PRECISION": "fp16",
+        "GAZE_FPS": "15"
+      },
+      "chatbot": {
+        "EMBEDDING_NAME": "local",
+        "EMBEDDING_HF_REPO": "Qwen/Qwen3-Embedding-0.6B",
+        "EMBEDDING_DIM": "1024",
+        "EMBEDDING_DEVICE": "cpu",
+        "LLM_MODEL": "qwen3.5-35b-a3b-int4",
+        "VLM_MODEL": "qwen3.5-35b-a3b-int4",
+        "LLM_ENABLE_THINKING": "false",
+        "ANSWER_MAX_TOKENS": "2048",
+        "RAG_TOP_K": "8",
+        "RAG_SCORE_THRESHOLD": "-1.0",
+        "CHATBOT_MAX_CONCURRENT": "6",
+        "LLM_TOTAL_CONCURRENCY": "6",
+        "llm_provider": "101.96.66.232",
+        "llm_port": 8037
+      }
+    },
+    "harness_sha256": "1a144a33e2d841d0fc4387022171ad8031ea45283823df7f99b1b15d23467b31"
+  },
+  "git": {
+    "commit": "c715e4a8c732dbdef631ad82f9b0baf1589bc466",
+    "branch": "main",
+    "dirty": true,
+    "source_sha256": "5e284ba45d60491994f7b16817882389eac0e9014f9ea30e5f1caa09a8cbae6f"
+  },
+  "host": {
+    "node": "hieuserver",
+    "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43",
+    "machine": "x86_64",
+    "cpu_count": 12
+  }
+}

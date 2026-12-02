@@ -9,6 +9,10 @@ export function ReaderSlideControls({
   total,
   atLast,
   nextLesson,
+  canGoForward = true,
+  canGoBackward = true,
+  dwellRemainingSeconds = 0,
+  dwellTotalSeconds = 0,
   onPrevSlide,
   onNextSlide,
   onSelectLesson,
@@ -17,10 +21,18 @@ export function ReaderSlideControls({
   total: number;
   atLast: boolean;
   nextLesson: LessonItem | undefined;
+  /** Giới hạn thời gian mỗi slide: false = còn phải xem tiếp mới được đi. */
+  canGoForward?: boolean;
+  canGoBackward?: boolean;
+  dwellRemainingSeconds?: number;
+  dwellTotalSeconds?: number;
   onPrevSlide: () => void;
   onNextSlide: () => void;
   onSelectLesson: (lessonId: string) => void;
 }) {
+  const forwardWait = !canGoForward && dwellRemainingSeconds > 0;
+  const backWait = !canGoBackward && dwellRemainingSeconds > 0;
+
   return (
     <footer className="shrink-0 px-3 pb-2 pt-1 sm:px-5 sm:pb-3">
       <div
@@ -31,17 +43,25 @@ export function ReaderSlideControls({
           variant="outline"
           size="sm"
           onClick={onPrevSlide}
-          disabled={currentSlide === 0 || total === 0}
+          disabled={currentSlide === 0 || total === 0 || !canGoBackward}
+          title={backWait ? `Cần xem slide thêm ${dwellRemainingSeconds} giây` : undefined}
         >
           <Icon name="ri-arrow-left-s-line" className="size-4" />
-          <span className="hidden sm:inline">Trước</span>
+          <span className="hidden sm:inline">
+            {backWait ? `Trước (${dwellRemainingSeconds}s)` : "Trước"}
+          </span>
         </Button>
 
         <div className="flex-1" />
 
         {atLast && nextLesson ? (
-          <Button size="sm" onClick={() => onSelectLesson(nextLesson.id)}>
-            Bài tiếp theo
+          <Button
+            size="sm"
+            onClick={() => onSelectLesson(nextLesson.id)}
+            disabled={!canGoForward}
+            title={forwardWait ? `Cần xem slide thêm ${dwellRemainingSeconds} giây` : undefined}
+          >
+            {forwardWait ? `Bài tiếp theo (${dwellRemainingSeconds}s)` : "Bài tiếp theo"}
             <Icon name="ri-arrow-right-s-line" className="size-4" />
           </Button>
         ) : atLast ? (
@@ -53,13 +73,22 @@ export function ReaderSlideControls({
             variant="outline"
             size="sm"
             onClick={onNextSlide}
-            disabled={atLast || total === 0}
+            disabled={atLast || total === 0 || !canGoForward}
+            title={forwardWait ? `Cần xem slide thêm ${dwellRemainingSeconds} giây` : undefined}
           >
-            <span className="hidden sm:inline">Sau</span>
+            <span className="hidden sm:inline">
+              {forwardWait ? `Sau (${dwellRemainingSeconds}s)` : "Sau"}
+            </span>
             <Icon name="ri-arrow-right-s-line" className="size-4" />
           </Button>
         )}
       </div>
+
+      {(forwardWait || backWait) && dwellTotalSeconds > 0 && (
+        <p className="mt-1.5 text-center text-[11px] font-medium text-muted-foreground">
+          Cần xem slide này thêm {dwellRemainingSeconds} giây (tối thiểu {dwellTotalSeconds} giây).
+        </p>
+      )}
     </footer>
   );
 }

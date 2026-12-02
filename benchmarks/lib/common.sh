@@ -9,7 +9,7 @@ COMPOSE_FILE="$ROOT_DIR/docker-compose.yml"
 OVERRIDE_FILE="$BENCH_DIR/stack/docker-compose.bench.yml"
 
 compose() {
-  docker compose -p "$PROJECT" --env-file "$ROOT_DIR/.env" \
+  COMPOSE_PROFILES= docker compose -p "$PROJECT" --env-file "$ROOT_DIR/.env" \
     -f "$COMPOSE_FILE" -f "$OVERRIDE_FILE" "$@"
 }
 
@@ -58,7 +58,7 @@ import json, sys
 path, expr = sys.argv[1], sys.argv[2]
 with open(path, encoding="utf-8") as fh:
     d = json.load(fh)
-value = eval(expr, {"__builtins__": {}}, {"d": d})
+value = eval(expr, {"__builtins__": {"len": len}}, {"d": d})
 print(value)
 PY
 }

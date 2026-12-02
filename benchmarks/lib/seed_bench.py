@@ -7,7 +7,7 @@ Chạy trong image backend (có asyncpg):
       --out /bench/baseline/<run>/fixtures.json
 
 Nguyên tắc:
-- Chỉ xoá dữ liệu prefix `BENCH:` và email `bench-*@example.test`.
+- Chỉ xoá dữ liệu prefix `BENCH:` và email `bench-*@example.com`.
 - UUID sinh bằng uuid5, thời gian cố định, random seed cố định.
 - Không chứa token/cookie trong output.
 """
@@ -28,7 +28,7 @@ from pathlib import Path
 import asyncpg
 
 PREFIX = "BENCH:"
-EMAIL_DOMAIN = "example.test"
+EMAIL_DOMAIN = "example.com"
 PASSWORD_HASH = "$2b$12$1q/iiUi4DF25DxUvlvyt5uUDwDBsEpGbTj5SqkEudV9QZCQhwYDoq"
 BASE = datetime(2026, 1, 1, tzinfo=timezone.utc)
 RNG = random.Random(20261121)
@@ -1070,7 +1070,7 @@ async def main() -> None:
         await conn.execute("DELETE FROM courses WHERE title LIKE 'BENCH:%'")
         # UI AOI không gắn course nên không cascade; xoá bộ UI benchmark cũ.
         await conn.execute("DELETE FROM aois WHERE ui_schema = 'reader-v1'")
-        await conn.execute("DELETE FROM users WHERE email LIKE 'bench-%@example.test'")
+        await conn.execute("DELETE FROM users WHERE email LIKE 'bench-%@example.com'")
         seeder = Seeder(conn, cfg)
         await seeder.seed_users(pdf)
         await seeder.seed_courses()

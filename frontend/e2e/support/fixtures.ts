@@ -6,6 +6,7 @@ const PASSWORD = process.env.E2E_PASSWORD || "Password123!";
 
 export interface Fixtures {
   course_id: string;
+  draft_id: string;
   module_id: string;
   lesson_id: string;
   quiz_id: string;
@@ -56,15 +57,24 @@ async function bearer(
   return token;
 }
 
+/** Access token cho API backend, dùng để dọn dữ liệu trước/sau test. */
+export function apiToken(
+  request: APIRequestContext,
+  email: string,
+): Promise<string> {
+  return bearer(request, email);
+}
+
 export async function deleteCourse(
   request: APIRequestContext,
   courseId: string,
   email = "teacher@school.edu.vn",
 ): Promise<void> {
   const token = await bearer(request, email);
-  await request.delete(`/teacher/courses/${courseId}`, {
+  const response = await request.delete(`/api/teacher/courses/${courseId}`, {
     headers: { Authorization: `Bearer ${token}` },
   });
+  expect(response.ok(), `cleanup course ${courseId}: ${response.status()}`).toBeTruthy();
 }
 
 export type Role = "student" | "teacher" | "admin";
@@ -93,4 +103,14 @@ export async function storageStateFor(
   expect(response.ok(), `login ${role}`).toBeTruthy();
   await request.storageState({ path: file });
   return file;
+}
+
+
+/** Các ca nghiệp vụ dùng lại cookie theo vai trò. Ca auth kiểm tra form login riêng. */
+export async function authenticate(page: Page, request: APIRequestContext, role: Role) {
+  const file = await storageStateFor(request, role);
+  const state: Awaited<ReturnType<APIRequestContext["storageState"]>> = JSON.parse(
+    fs.readFileSync(file, "utf8"),
+  );
+  await page.context().addCookies(state.cookies);
 }
