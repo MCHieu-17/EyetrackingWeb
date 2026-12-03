@@ -89,6 +89,7 @@ export const ReplayStage = memo(function ReplayStage({
   showLabels,
   showTrail,
   pinnedLabel,
+  available,
 }: {
   view: ReplayView;
   samples: ReplaySample[];
@@ -97,6 +98,8 @@ export const ReplayStage = memo(function ReplayStage({
   showLabels: boolean;
   showTrail: boolean;
   pinnedLabel: string | null;
+  /** Kích thước vùng trống của cột giữa (đo bằng ResizeObserver). */
+  available?: { width: number; height: number };
 }) {
   const layout = layoutForSample(view, currentSample);
   const pdfUrl = resolveMediaUrl(view.pdfUrl);
@@ -155,11 +158,26 @@ export const ReplayStage = memo(function ReplayStage({
         .filter((item) => sampleInStage(item.point))
     : [];
 
+  // Vùng hiển thị vừa khít phần trống của cột giữa: ưu tiên chiều cao nhưng giữ
+  // tỷ lệ trang, nên slide to nhất có thể mà không đẩy trang phải cuộn.
+  const legendVisible = viewportReplay;
+  const box =
+    available && available.width > 0 && available.height > 0 ? available : null;
+  const usableHeight = box
+    ? Math.max(0, box.height - (legendVisible ? 26 : 0))
+    : 0;
+  const fittedWidth =
+    box && usableHeight > 0 ? Math.min(box.width, usableHeight * aspect) : null;
+  const stageStyle = fittedWidth
+    ? { aspectRatio: aspect, width: fittedWidth }
+    : { aspectRatio: aspect, width: `min(100%, ${60 * aspect}dvh)` };
+
   return (
-    <div className="space-y-2">
-      <div
-        className="relative mx-auto overflow-hidden rounded-[20px] border border-border bg-muted shadow-inner"
-        style={{ aspectRatio: aspect, width: `min(100%, ${60 * aspect}dvh)` }}
+    <div className="flex h-full min-h-0 w-full flex-col gap-1.5">
+      <div className="flex min-h-0 flex-1 items-center justify-center">
+        <div
+          className="relative overflow-hidden rounded-[20px] border border-border bg-muted shadow-inner"
+          style={stageStyle}
         data-pdf-preview={pdfPreview || undefined}
         aria-label={`Màn hình ghi nhận của ${view.lessonTitle}, ${
           view.slideTitle || "bài tập"
@@ -354,9 +372,10 @@ export const ReplayStage = memo(function ReplayStage({
           </div>
         )}
       </div>
+      </div>
 
       {viewportReplay && (
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
+        <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
           <span className="inline-flex items-center gap-1.5">
             <span className="size-2 rounded-full bg-primary" />
             Vùng slide

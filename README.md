@@ -248,14 +248,18 @@ Tab Tổng hợp mặc định lọc **90 ngày gần nhất** (hiện trong ô 
 ngày”); xoá cả hai ô để xem toàn bộ lịch sử. Heatmap theo slide dùng cùng cửa
 sổ thời gian này.
 
-Tab **Xem lại ca học** mặc định lọc **30 ngày gần nhất** với preset Hôm nay /
-7 / 30 / 90 ngày và Tất cả. Bộ lọc gồm tìm theo tên, mã sinh viên hoặc email
-(⌘K/Ctrl+K), trạng thái ca, “chỉ ca có dữ liệu” và sắp xếp; `↑↓`/`Enter` chọn
-ca, `[`/`]` nhảy ca trước/sau. Bộ lọc nằm trên URL (`q`, `from`, `to`,
-`status`, `sort`, `studentId`, `visitId`) nên chia sẻ được. API tương ứng là
-`GET /teacher/courses/{id}/visits` với các query `q`, `status`, `sort`
-(`recent|oldest|gaze|duration|student`), `hasData`; `sort` chỉ áp dụng trong
-cửa sổ `limit` (tối đa 1000 ca) đã chọn theo thời gian bắt đầu.
+Tab **Xem lại ca học** mặc định lọc **30 ngày gần nhất**. Thanh lọc chỉ còn hai
+bộ chọn: khoảng thời gian (preset Hôm nay / 7 / 30 / 90 ngày / Tất cả, hoặc tự
+nhập hai ô ngày kèm tuỳ chọn “Bao gồm ca không có dữ liệu gaze”) và học viên.
+Danh sách ca nhóm theo ngày; `↑↓`/`Enter` chọn ca, `[`/`]` nhảy ca trước/sau;
+trên mobile danh sách mở trong sheet. Trên desktop, tab replay dùng bố cục một
+màn hình (không cuộn trang): slide chiếm phần lớn diện tích, danh sách ca và
+thống kê AOI thu gọn hai bên. Chọn ca là state cục bộ — URL (`from`,
+`to`, `studentId`, `visitId`) được cập nhật bằng `history.replaceState` nên link
+vẫn chia sẻ được nhưng không reload trang và nút Back không lùi từng ca. API vẫn
+là `GET /teacher/courses/{id}/visits` với các query `from`, `to`, `studentId`,
+`sort`, `hasData`; `sort` chỉ áp dụng trong cửa sổ `limit` (tối đa 1000 ca) đã
+chọn theo thời gian bắt đầu.
 
 Trong replay, `Không có mẫu` là số đếm từ gaze thô. `Thiếu layout` vẫn có
 thể xuất hiện khi còn mẫu. Khi layout không dùng được, giáo viên xem trang

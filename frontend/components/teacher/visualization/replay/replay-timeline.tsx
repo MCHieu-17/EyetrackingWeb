@@ -100,8 +100,8 @@ export const ReplayTimeline = memo(function ReplayTimeline({
   const occurrences = repeatOccurrences(allViews);
   const total = allViews.length;
   const countLabel = filtered
-    ? `${views.length}/${total} lượt xem`
-    : `${total} lượt xem trong ca`;
+    ? `${views.length}/${total} lượt`
+    : `${total} lượt xem`;
   const shortLabel = filtered
     ? `đã ẩn ${shortViewCount} lượt ngắn`
     : `${shortViewCount} lượt ngắn`;

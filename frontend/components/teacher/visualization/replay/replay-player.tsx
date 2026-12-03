@@ -12,6 +12,7 @@ import { rebuildAoiHits } from "@/lib/api/aoi";
 import { fetchVisitReplay } from "@/lib/api/visualization";
 import { queryKeys } from "@/lib/query-keys";
 import type { VisitReplay } from "@/lib/types/visualization";
+import { cn } from "@/lib/utils";
 import { ReplayControls } from "./replay-controls";
 import { ReplaySidebar } from "./replay-sidebar";
 import { ReplayStage } from "./replay-stage";
@@ -20,9 +21,6 @@ import {
   findSampleAt,
   firstSampleForLabel,
   formatDateTime,
-  formatDwellThreshold,
-  formatDuration,
-  viewDwellMs,
 } from "./replay-geometry";
 import { useReplayPlayer } from "./use-replay-player";
 
@@ -35,10 +33,13 @@ const REBUILD_POLL_INTERVAL_MS = 1_000;
 export function ReplayPlayer({
   courseId,
   replay,
+  loading = false,
   visitNav,
 }: {
   courseId: string;
   replay: VisitReplay;
+  /** Đang tải ca mới trong lúc vẫn giữ nội dung ca trước trên màn hình. */
+  loading?: boolean;
   /** Điều hướng giữa các ca trong danh sách đã lọc (xem lại nhanh). */
   visitNav?: {
     position: string | null;
@@ -46,7 +47,7 @@ export function ReplayPlayer({
     canNext: boolean;
     onPrev: () => void;
     onNext: () => void;
-    onChange: () => void;
+    onOpenList: () => void;
   };
 }) {
   const allViews = replay.views;
@@ -62,7 +63,7 @@ export function ReplayPlayer({
     [allViews],
   );
   const queryClient = useQueryClient();
-  const player = useReplayPlayer(views);
+  const player = useReplayPlayer(views, replay.visit.visitId);
   const [rebuilding, setRebuilding] = useState(false);
   const [showAllAois, setShowAllAois] = useState(true);
   // Nhãn mặc định chỉ hiện ở vùng đang nhìn/ghim; bật nút mới hiện mọi vùng.
@@ -72,6 +73,27 @@ export function ReplayPlayer({
     viewId: string;
     label: string;
   } | null>(null);
+
+  // Đo vùng trống của cột giữa để slide to nhất mà không đẩy trang cuộn.
+  const [stageBox, setStageBox] = useState({ width: 0, height: 0 });
+  const stageObserver = useRef<ResizeObserver | null>(null);
+  const stageBoxRef = useCallback((element: HTMLDivElement | null) => {
+    stageObserver.current?.disconnect();
+    stageObserver.current = null;
+    if (!element) return;
+    const observer = new ResizeObserver((entries) => {
+      const rect = entries[0]?.contentRect;
+      if (!rect) return;
+      setStageBox((prev) =>
+        Math.abs(prev.width - rect.width) < 1 &&
+        Math.abs(prev.height - rect.height) < 1
+          ? prev
+          : { width: rect.width, height: rect.height },
+      );
+    });
+    observer.observe(element);
+    stageObserver.current = observer;
+  }, []);
 
   const currentView = player.currentView;
   const pinnedLabel =
@@ -202,97 +224,76 @@ export function ReplayPlayer({
   };
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-5">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-            Xem lại ca học
-          </p>
-          <h2 className="mt-2 text-2xl font-semibold tracking-[-0.03em] text-foreground sm:text-3xl">
+    <div className="flex min-h-0 flex-col gap-2 lg:h-full">
+      <div className="flex shrink-0 items-center gap-2 border-b border-border pb-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <h2 className="min-w-0 truncate text-base font-semibold tracking-[-0.01em] text-foreground">
             {replay.student.name}
           </h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {replay.student.code || replay.student.email || "—"} ·{" "}
-            {formatDateTime(replay.visit.startedAt)}
-          </p>
-          {visitNav && (
-            <div className="mt-3 flex flex-wrap items-center gap-1.5">
-              <Button
-                type="button"
-                variant="outline"
-                size="xs"
-                onClick={visitNav.onPrev}
-                disabled={!visitNav.canPrev}
-                aria-label="Ca trước"
-              >
-                <Icon name="ri-arrow-left-s-line" className="size-3.5" />
-                Ca trước
-              </Button>
-              {visitNav.position && (
-                <span className="px-1 text-[11px] font-semibold text-muted-foreground">
-                  Ca {visitNav.position}
-                </span>
-              )}
-              <Button
-                type="button"
-                variant="outline"
-                size="xs"
-                onClick={visitNav.onNext}
-                disabled={!visitNav.canNext}
-                aria-label="Ca sau"
-              >
-                Ca sau
-                <Icon name="ri-arrow-right-s-line" className="size-3.5" />
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="xs"
-                onClick={visitNav.onChange}
-              >
-                <Icon name="ri-list-unordered" className="size-3.5" />
-                Đổi ca
-              </Button>
-            </div>
-          )}
-        </div>
-        <div
-          data-testid="replay-visit-meta"
-          className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground"
-        >
-          <Badge variant={replay.visit.status === "ended" ? "secondary" : "success"}>
+          <Badge
+            className="shrink-0"
+            variant={replay.visit.status === "ended" ? "secondary" : "success"}
+          >
             {replay.visit.status === "ended"
               ? "Đã kết thúc"
               : replay.visit.status === "active"
                 ? "Đang diễn ra"
                 : "Hết hạn"}
           </Badge>
-          <span>{replay.visit.lessonSessionCount} bài</span>
-          <span>·</span>
-          <span>{allViews.length} lượt xem</span>
-          {onlyCounted && (
-            <>
-              <span>·</span>
-              <span>{views.length} đang hiển thị</span>
-            </>
-          )}
-          <span>·</span>
-          <span className="text-warning">{shortViewCount} lượt ngắn</span>
-          <span>·</span>
-          <span>{formatDuration(replay.visit.trackedDurationMs)}</span>
-          <span>·</span>
-          <span>{replay.visit.gazeCount} gaze</span>
-          <div className="flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1.5">
-            <Switch
-              checked={onlyCounted}
-              onCheckedChange={setOnlyCounted}
-              ariaLabel="Chỉ lượt >= ngưỡng"
-            />
-            <span className="text-[11px] font-semibold text-muted-foreground">
-              {"Chỉ lượt >= ngưỡng"}
-            </span>
-          </div>
         </div>
+        <span className="hidden min-w-0 flex-1 truncate text-xs text-muted-foreground sm:block">
+          {replay.student.code || replay.student.email || "—"} ·{" "}
+          {formatDateTime(replay.visit.startedAt)}
+        </span>
+        {loading ? (
+          <span
+            role="status"
+            className="inline-flex shrink-0 items-center gap-1 text-[11px] text-muted-foreground"
+          >
+            <Icon name="ri-loader-4-line" className="size-3 animate-spin" />
+            Đang tải ca…
+          </span>
+        ) : null}
+        {visitNav ? (
+          <div className="ml-auto flex shrink-0 items-center gap-1">
+            <Button
+              type="button"
+              variant="outline"
+              size="icon-xs"
+              onClick={visitNav.onPrev}
+              disabled={!visitNav.canPrev}
+              aria-label="Ca trước"
+            >
+              <Icon name="ri-arrow-left-s-line" className="size-4" />
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              className="lg:hidden"
+              onClick={visitNav.onOpenList}
+              aria-label="Danh sách ca học"
+            >
+              <Icon name="ri-list-unordered" className="size-3.5" />
+              {visitNav.position ? `Ca ${visitNav.position}` : "Đổi ca"}
+            </Button>
+            {visitNav.position ? (
+              <span className="hidden px-1 text-[11px] font-semibold tabular-nums text-muted-foreground lg:inline">
+                Ca {visitNav.position}
+              </span>
+            ) : null}
+            <Button
+              type="button"
+              variant="outline"
+              size="icon-xs"
+              onClick={visitNav.onNext}
+              disabled={!visitNav.canNext}
+              aria-label="Ca sau"
+            >
+              <Icon name="ri-arrow-right-s-line" className="size-4" />
+            </Button>
+          </div>
+        ) : null}
       </div>
 
       {views.length === 0 || !currentView ? (
@@ -313,8 +314,8 @@ export function ReplayPlayer({
           }
         />
       ) : (
-        <div className="grid gap-4 lg:grid-cols-[250px_minmax(0,1fr)_310px]">
-          <div className="min-h-0 lg:h-[calc(100dvh-250px)]">
+        <div className="grid min-h-0 gap-3 lg:flex-1 lg:grid-cols-[160px_minmax(0,1fr)_200px] lg:overflow-hidden">
+          <div className="min-h-0 lg:overflow-hidden">
             <ReplayTimeline
               views={views}
               allViews={allViews}
@@ -326,57 +327,22 @@ export function ReplayPlayer({
             />
           </div>
 
-          <div className="min-w-0 space-y-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="flex rounded-full border border-border bg-card p-1">
-                <button
-                  type="button"
-                  onClick={() => setShowAllAois((value) => !value)}
-                  className="rounded-full px-3 py-1.5 text-xs font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                >
-                  {showAllAois ? "Chỉ vùng đang nhìn" : "Hiện tất cả vùng"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowLabels((value) => !value)}
-                  className="rounded-full px-3 py-1.5 text-xs font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                >
-                  {showLabels ? "Ẩn nhãn" : "Hiện nhãn"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowTrail((value) => !value)}
-                  className="rounded-full px-3 py-1.5 text-xs font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                >
-                  {showTrail ? "Ẩn vệt nhìn" : "Vệt nhìn 2s"}
-                </button>
-              </div>
-              {pinnedLabel && (
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-accent px-3 py-1.5 text-xs font-semibold text-success">
-                  <Icon name="ri-focus-2-line" className="size-3.5" />
-                  Đang ghim: {pinnedLabel}
-                </span>
-              )}
-              <span className="ml-auto flex items-center gap-2 text-xs text-muted-foreground">
-                {formatDuration(viewDwellMs(currentView))} ·{" "}
-                {currentView.sampleCount} mẫu
-                {!currentView.counted && (
-                  <span className="rounded-full bg-warning/10 px-1.5 py-0.5 text-[9px] font-semibold text-warning">
-                    Ngắn &lt;{formatDwellThreshold(minDwellMs)}
-                  </span>
-                )}
-              </span>
+          <div className="flex min-h-0 min-w-0 flex-col gap-2">
+            <div
+              ref={stageBoxRef}
+              className="flex min-h-0 flex-1 items-center justify-center overflow-hidden"
+            >
+              <ReplayStage
+                view={currentView}
+                samples={samples}
+                currentSample={currentSample}
+                showAllAois={showAllAois}
+                showLabels={showLabels}
+                showTrail={showTrail}
+                pinnedLabel={pinnedLabel}
+                available={stageBox}
+              />
             </div>
-
-            <ReplayStage
-              view={currentView}
-              samples={samples}
-              currentSample={currentSample}
-              showAllAois={showAllAois}
-              showLabels={showLabels}
-              showTrail={showTrail}
-              pinnedLabel={pinnedLabel}
-            />
 
             <ReplayControls
               playing={player.playing}
@@ -393,6 +359,92 @@ export function ReplayPlayer({
               onAutoAdvance={player.setAutoAdvance}
               onPreviousView={player.previousView}
               onNextView={player.nextView}
+              stageTools={
+                <div className="flex items-center gap-0.5 rounded-full border border-border bg-card p-0.5">
+                  <button
+                    type="button"
+                    aria-pressed={showAllAois}
+                    title={showAllAois ? "Chỉ hiện vùng đang nhìn" : "Hiện tất cả vùng"}
+                    aria-label={showAllAois ? "Chỉ hiện vùng đang nhìn" : "Hiện tất cả vùng"}
+                    onClick={() => setShowAllAois((value) => !value)}
+                    className={cn(
+                      "rounded-full p-1 transition-colors",
+                      showAllAois
+                        ? "bg-accent text-success"
+                        : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                    )}
+                  >
+                    <Icon name="ri-focus-3-line" className="size-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={showLabels}
+                    title={showLabels ? "Ẩn nhãn vùng" : "Hiện nhãn vùng"}
+                    aria-label={showLabels ? "Ẩn nhãn vùng" : "Hiện nhãn vùng"}
+                    onClick={() => setShowLabels((value) => !value)}
+                    className={cn(
+                      "rounded-full p-1 transition-colors",
+                      showLabels
+                        ? "bg-accent text-success"
+                        : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                    )}
+                  >
+                    <Icon name="ri-price-tag-3-line" className="size-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={showTrail}
+                    title={showTrail ? "Ẩn vệt nhìn 2 giây" : "Hiện vệt nhìn 2 giây"}
+                    aria-label={showTrail ? "Ẩn vệt nhìn 2 giây" : "Hiện vệt nhìn 2 giây"}
+                    onClick={() => setShowTrail((value) => !value)}
+                    className={cn(
+                      "rounded-full p-1 transition-colors",
+                      showTrail
+                        ? "bg-accent text-success"
+                        : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                    )}
+                  >
+                    <Icon name="ri-route-line" className="size-3.5" />
+                  </button>
+                </div>
+              }
+              tools={
+                <div
+                  data-testid="replay-visit-meta"
+                  className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px]"
+                >
+                  <span>{allViews.length} lượt xem</span>
+                  {onlyCounted ? (
+                    <>
+                      <span>·</span>
+                      <span>{views.length} đang hiển thị</span>
+                    </>
+                  ) : null}
+                  <span>·</span>
+                  <span className="text-warning">{shortViewCount} ngắn</span>
+                  <span>·</span>
+                  <span>{replay.visit.gazeCount} gaze</span>
+                  <div className="ml-1 flex items-center gap-1 rounded-full border border-border bg-card px-1.5 py-0.5">
+                    <Switch
+                      checked={onlyCounted}
+                      onCheckedChange={setOnlyCounted}
+                      ariaLabel="Chỉ lượt >= ngưỡng"
+                    />
+                    <span
+                      className="whitespace-nowrap text-[10px] font-semibold"
+                      title="Chỉ lượt >= ngưỡng"
+                    >
+                      {"≥ ngưỡng"}
+                    </span>
+                  </div>
+                  {pinnedLabel ? (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-accent px-2 py-0.5 text-[10px] font-semibold text-success">
+                      <Icon name="ri-focus-2-line" className="size-3" />
+                      Ghim: {pinnedLabel}
+                    </span>
+                  ) : null}
+                </div>
+              }
             />
 
             {samplesQuery.isLoading ? (
@@ -414,7 +466,7 @@ export function ReplayPlayer({
             ) : null}
           </div>
 
-          <div className="min-h-0 lg:h-[calc(100dvh-250px)]">
+          <div className="min-h-0 lg:overflow-hidden">
             <ReplaySidebar
               courseId={courseId}
               view={currentView}

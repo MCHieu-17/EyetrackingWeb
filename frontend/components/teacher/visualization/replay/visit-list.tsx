@@ -60,56 +60,39 @@ function rangeLabel(visit: CourseVisitRow): string {
   return `${timeOnly(visit.startedAt)}–${timeOnly(visit.endedAt)}`;
 }
 
-function StatusBadge({ status }: { status: CourseVisitRow["status"] }) {
-  const label =
-    status === "active"
-      ? "Đang diễn ra"
-      : status === "ended"
-        ? "Đã kết thúc"
-        : "Hết hạn";
-  return (
-    <span
-      className={cn(
-        "shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-semibold leading-none",
-        status === "active" && "bg-success/10 text-success",
-        status === "ended" && "bg-muted text-muted-foreground",
-        status === "expired" && "bg-warning/10 text-warning",
-      )}
-    >
-      {label}
-    </span>
-  );
-}
-
 export function VisitList({
   visits,
   selectedVisitId,
   onSelect,
-  onReset,
-  hasActiveFilters,
+  onPrefetch,
+  includeNoData,
+  onIncludeNoData,
   className,
 }: {
   visits: CourseVisitRow[];
   selectedVisitId: string;
   onSelect: (visitId: string) => void;
-  onReset: () => void;
-  hasActiveFilters: boolean;
+  onPrefetch?: (visitId: string) => void;
+  includeNoData: boolean;
+  onIncludeNoData: () => void;
   className?: string;
 }) {
   const groups = useMemo(() => groupByDay(visits), [visits]);
   const listRef = useRef<HTMLDivElement | null>(null);
-  const selectedRef = useRef<HTMLButtonElement | null>(null);
 
-  // Mở lại danh sách thì cuộn tới ca đang xem thay vì luôn về đầu.
+  // Đổi ca (kể cả từ nút ‹ ›) thì cuộn ca đang xem vào tầm mắt, không remount.
   useEffect(() => {
     const container = listRef.current;
-    const row = selectedRef.current;
-    if (!container || !row) return;
+    if (!container || !selectedVisitId) return;
+    const row = container.querySelector<HTMLElement>(
+      `[data-visit-id="${selectedVisitId}"]`,
+    );
+    if (!row) return;
     const viewport = container.getBoundingClientRect();
     const rect = row.getBoundingClientRect();
     if (rect.top >= viewport.top && rect.bottom <= viewport.bottom) return;
     row.scrollIntoView({ block: "nearest" });
-  }, []);
+  }, [selectedVisitId]);
 
   const moveFocus = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (
@@ -136,23 +119,32 @@ export function VisitList({
 
   if (visits.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center gap-2 rounded-[18px] border border-dashed border-border bg-card px-6 py-10 text-center">
+      <div
+        className={cn(
+          "flex flex-col items-center justify-center gap-2 rounded-[18px] border border-dashed border-border bg-card px-6 py-10 text-center",
+          className,
+        )}
+      >
         <Icon name="ri-filter-off-line" className="size-6 text-muted-foreground" />
         <p className="text-sm font-semibold text-foreground">
-          Không có ca học nào khớp bộ lọc
+          {includeNoData
+            ? "Không có ca học trong khoảng này"
+            : "Chưa có ca nào có dữ liệu gaze"}
         </p>
         <p className="max-w-sm text-xs text-muted-foreground">
-          Thử mở rộng khoảng ngày (ví dụ 90 ngày) hoặc xoá từ khoá tìm kiếm.
+          {includeNoData
+            ? "Thử mở rộng khoảng thời gian hoặc chọn học viên khác."
+            : "Dữ liệu gaze sẽ xuất hiện sau khi học viên vào khóa học và bật theo dõi điểm nhìn."}
         </p>
-        {hasActiveFilters && (
+        {!includeNoData ? (
           <button
             type="button"
-            onClick={onReset}
+            onClick={onIncludeNoData}
             className="mt-1 rounded-full border border-border bg-card px-3 py-1.5 text-xs font-semibold text-muted-foreground hover:text-foreground"
           >
-            Xoá bộ lọc
+            Xem cả ca không có dữ liệu
           </button>
-        )}
+        ) : null}
       </div>
     );
   }
@@ -166,70 +158,79 @@ export function VisitList({
         className,
       )}
     >
-      <div className="min-h-full">
-        <div className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-border bg-card/95 px-4 py-2 backdrop-blur">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-            Danh sách ca học
-          </p>
-          <p className="text-[11px] text-muted-foreground">
-            ↑↓ di chuyển · Enter mở
-          </p>
-        </div>
-        <div className="space-y-3 p-2">
-          {groups.map((group) => (
-            <div key={group.key}>
-              <p className="px-2 py-1 text-[11px] font-semibold text-muted-foreground">
-                {group.label}
-              </p>
-              <div className="space-y-1">
-                {group.items.map((visit) => {
-                  const active = visit.id === selectedVisitId;
-                  return (
-                    <button
-                      key={visit.id}
-                      type="button"
-                      data-visit-option="true"
-                      data-visit-id={visit.id}
-                      aria-current={active ? "true" : undefined}
-                      ref={active ? selectedRef : undefined}
-                      onClick={() => onSelect(visit.id)}
-                      className={cn(
-                        "block w-full rounded-xl px-2.5 py-2 text-left transition-colors focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none",
-                        active ? "bg-accent" : "hover:bg-muted/50",
-                      )}
-                    >
-                      <span className="flex min-w-0 items-center gap-2">
+      <div className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-border bg-card/95 px-3 py-2 backdrop-blur">
+        <p className="shrink-0 text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+          {visits.length} ca
+        </p>
+        <p className="hidden text-[10px] text-muted-foreground xl:block">
+          ↑↓ · Enter
+        </p>
+      </div>
+      <div className="space-y-3 p-2">
+        {groups.map((group) => (
+          <div key={group.key}>
+            <p className="px-2 py-1 text-[11px] font-semibold text-muted-foreground">
+              {group.label}
+            </p>
+            <div className="space-y-1">
+              {group.items.map((visit) => {
+                const active = visit.id === selectedVisitId;
+                return (
+                  <button
+                    key={visit.id}
+                    type="button"
+                    data-visit-option="true"
+                    data-visit-id={visit.id}
+                    aria-current={active ? "true" : undefined}
+                    onClick={() => onSelect(visit.id)}
+                    onPointerEnter={() => onPrefetch?.(visit.id)}
+                    onFocus={() => onPrefetch?.(visit.id)}
+                    title={`${visit.studentName} · ${rangeLabel(visit)} · ${visit.lessonSessionCount} bài · ${formatDuration(visit.trackedDurationMs)} · ${visit.gazeCount} gaze`}
+                    className={cn(
+                      "block w-full rounded-xl px-2.5 py-2 text-left transition-colors focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none",
+                      active ? "bg-accent" : "hover:bg-muted/50",
+                    )}
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span
+                        className={cn(
+                          "min-w-0 flex-1 truncate text-xs font-semibold",
+                          active ? "text-success" : "text-foreground",
+                        )}
+                      >
+                        {visit.studentName}
+                        {visit.studentCode ? (
+                          <span className="ml-1 font-normal text-muted-foreground">
+                            · {visit.studentCode}
+                          </span>
+                        ) : null}
+                      </span>
+                      {visit.status !== "ended" ? (
                         <span
                           className={cn(
-                            "min-w-0 flex-1 truncate text-xs font-semibold",
-                            active ? "text-success" : "text-foreground",
+                            "shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-semibold leading-none",
+                            visit.status === "active"
+                              ? "bg-success/10 text-success"
+                              : "bg-warning/10 text-warning",
                           )}
                         >
-                          {visit.studentName}
-                          {visit.studentCode ? (
-                            <span className="ml-1 font-normal text-muted-foreground">
-                              · {visit.studentCode}
-                            </span>
-                          ) : null}
+                          {visit.status === "active" ? "Đang mở" : "Hết hạn"}
                         </span>
-                        <StatusBadge status={visit.status} />
-                      </span>
-                      <span className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10px] text-muted-foreground">
-                        <span>{rangeLabel(visit)}</span>
-                        <span>·</span>
-                        <span>{visit.lessonSessionCount} bài</span>
-                        <span>·</span>
-                        <span>{formatDuration(visit.trackedDurationMs)}</span>
-                        <span>·</span>
-                        <span>{visit.gazeCount} gaze</span>
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
+                      ) : null}
+                    </span>
+                    <span className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[10px] text-muted-foreground">
+                      <span className="tabular-nums">{rangeLabel(visit)}</span>
+                      <span>·</span>
+                      <span>{formatDuration(visit.trackedDurationMs)}</span>
+                      <span>·</span>
+                      <span>{visit.lessonSessionCount} bài</span>
+                    </span>
+                  </button>
+                );
+              })}
             </div>
-          ))}
-        </div>
+          </div>
+        ))}
       </div>
     </div>
   );

@@ -65,9 +65,9 @@ export function fetchStudentVisits(
   });
 }
 
-export type CourseVisitStatus = "active" | "ended" | "expired";
+type CourseVisitStatus = "active" | "ended" | "expired";
 
-export type CourseVisitSort =
+type CourseVisitSort =
   | "recent"
   | "oldest"
   | "gaze"

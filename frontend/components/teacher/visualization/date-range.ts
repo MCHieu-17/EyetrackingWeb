@@ -5,7 +5,7 @@
  * một chỗ để hai tab không lệch nhau nửa ngày.
  */
 
-export const SUMMARY_WINDOW_DAYS = 90;
+const SUMMARY_WINDOW_DAYS = 90;
 export const REPLAY_WINDOW_DAYS = 30;
 
 export type DatePreset = "today" | "7d" | "30d" | "90d" | "all";
@@ -54,4 +54,39 @@ export function defaultSummaryRange(): { from: string; to: string } {
   const from = new Date(to);
   from.setDate(from.getDate() - SUMMARY_WINDOW_DAYS);
   return { from: dateInputValue(from), to: dateInputValue(to) };
+}
+
+/** Preset khớp đúng cặp ngày hiện tại, hoặc `custom` khi người dùng tự nhập. */
+export function matchDatePreset(
+  from: string,
+  to: string,
+): DatePreset | "custom" {
+  if (!from && !to) return "all";
+  for (const preset of DATE_PRESETS) {
+    if (preset.days === null) continue;
+    const range = presetDateRange(preset.days);
+    if (range.from === from && range.to === to) return preset.key;
+  }
+  return "custom";
+}
+
+/** `2026-11-03` → `03/11`. */
+function shortDate(value: string): string {
+  const [, month, day] = value.split("-");
+  return month && day ? `${day}/${month}` : value;
+}
+
+/** Nhãn ngắn cho nút khoảng thời gian (không mở popover). */
+export function dateRangeLabel(
+  preset: DatePreset | "custom",
+  from: string,
+  to: string,
+): string {
+  if (preset !== "custom") {
+    return DATE_PRESETS.find((item) => item.key === preset)?.label ?? "Khoảng thời gian";
+  }
+  if (from && to) return `${shortDate(from)} – ${shortDate(to)}`;
+  if (from) return `Từ ${shortDate(from)}`;
+  if (to) return `Đến ${shortDate(to)}`;
+  return "Khoảng thời gian";
 }

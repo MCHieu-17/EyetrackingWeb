@@ -1,6 +1,6 @@
 "use client";
 
-import { memo } from "react";
+import { memo, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Switch } from "@/components/ui/switch";
@@ -22,6 +22,8 @@ export const ReplayControls = memo(function ReplayControls({
   onAutoAdvance,
   onPreviousView,
   onNextView,
+  stageTools,
+  tools,
 }: {
   playing: boolean;
   timeMs: number;
@@ -37,14 +39,18 @@ export const ReplayControls = memo(function ReplayControls({
   onAutoAdvance: (value: boolean) => void;
   onPreviousView: () => void;
   onNextView: () => void;
+  /** Toggle hiển thị vùng/nhãn/vệt nhìn, nằm cùng hàng với thanh phát. */
+  stageTools?: ReactNode;
+  /** Thông tin ca và bộ lọc lượt ngắn, nằm ở hàng dưới. */
+  tools?: ReactNode;
 }) {
   return (
-    <div className="space-y-3 rounded-[18px] border border-border bg-card p-3 shadow-xs">
-      <div className="flex items-center gap-3">
+    <div className="space-y-2 rounded-[18px] border border-border bg-card p-2.5 shadow-xs">
+      <div className="flex items-center gap-2">
         <Button
           type="button"
           size="icon"
-          className="size-10 rounded-full bg-primary text-primary-foreground hover:bg-primary-hover"
+          className="size-9 rounded-full bg-primary text-primary-foreground hover:bg-primary-hover"
           onClick={onTogglePlay}
           disabled={duration <= 0}
           aria-label={playing ? "Tạm dừng" : "Phát"}
@@ -101,20 +107,24 @@ export const ReplayControls = memo(function ReplayControls({
             ))}
           </select>
         </label>
+        {stageTools ? (
+          <div className="ml-1 flex shrink-0 items-center">{stageTools}</div>
+        ) : null}
       </div>
-      <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
         <label className="flex items-center gap-2">
           <Switch
             checked={autoAdvance}
             onCheckedChange={onAutoAdvance}
             ariaLabel="Tự chuyển sang lượt xem kế tiếp"
           />
-          Tự chuyển view
+          Tự chuyển
         </label>
         <span>
           View {viewCount === 0 ? 0 : viewIndex + 1}/{viewCount}
         </span>
-        <span className="ml-auto hidden sm:inline">
+        {tools}
+        <span className="ml-auto hidden 2xl:inline">
           Phím tắt: Space phát/tạm dừng · ←/→ tua 1 giây
         </span>
       </div>

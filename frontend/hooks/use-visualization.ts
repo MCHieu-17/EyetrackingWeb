@@ -37,6 +37,9 @@ export function useVisitReplay(visitId: string | null) {
     queryKey: queryKeys.visualization.visitReplay(visitId ?? ""),
     queryFn: () => fetchVisitReplay(visitId as string),
     enabled: Boolean(visitId),
+    // Đổi ca thì giữ ca trước trên màn hình cho tới khi ca mới về: player và
+    // PDF không bị unmount nên không có cảm giác tải lại trang.
+    placeholderData: keepPreviousData,
     refetchInterval: (query) => {
       const data = query.state.data;
       if (!data) return false;

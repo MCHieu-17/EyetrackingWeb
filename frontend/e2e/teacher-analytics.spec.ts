@@ -17,6 +17,13 @@ test("teacher xem replay và tổng hợp từ dữ liệu gaze seed", async ({ 
   await expect(
     page.getByTestId("replay-visit-meta").getByText("20 gaze", { exact: true }),
   ).toBeVisible();
+
+  // Bố cục một màn hình trên desktop: xem replay không làm trang cuộn dọc.
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollHeight - window.innerHeight,
+    ),
+  ).toBeLessThanOrEqual(1);
   await expect(page.getByText("Đang tải mẫu gaze…")).toBeHidden({
     timeout: 15_000,
   });
@@ -40,19 +47,32 @@ test("teacher xem replay và tổng hợp từ dữ liệu gaze seed", async ({ 
     page.getByText("Không có snapshot vùng giao diện"),
   ).toBeHidden();
 
-  // Bộ lọc ca học: tìm không khớp thì danh sách trống nhưng ca đang xem vẫn
-  // mở (kèm cảnh báo ngoài bộ lọc); xoá từ khoá thì ca quay lại danh sách.
-  const searchBox = page.getByLabel("Tìm ca học");
-  await expect(searchBox).toBeVisible();
+  // Bộ lọc gọn: chỉ còn khoảng thời gian + học viên, mặc định chỉ ca có dữ liệu.
   await expect(page.locator(`[data-visit-id="${data.visit_id}"]`)).toBeVisible();
-  await searchBox.fill("khong-co-sinh-vien-nay");
-  await expect(
-    page.getByText("Không có ca học nào khớp bộ lọc"),
-  ).toBeVisible();
-  await expect(page.getByText(/Ca đang xem nằm ngoài bộ lọc/)).toBeVisible();
-  await searchBox.fill("");
+
+  const dateButton = page.getByRole("button", { name: "30 ngày" });
+  await expect(dateButton).toBeVisible();
+  await dateButton.click();
+  const dateDialog = page.getByRole("dialog", { name: "Chọn khoảng thời gian" });
+  await expect(dateDialog).toBeVisible();
+  await dateDialog.getByRole("button", { name: "Tất cả" }).click();
+  await expect(dateDialog).toBeHidden();
   await expect(page.locator(`[data-visit-id="${data.visit_id}"]`)).toBeVisible();
-  await expect(page.getByText(/Ca đang xem nằm ngoài bộ lọc/)).toBeHidden();
+
+  const studentTrigger = page.locator('button[aria-haspopup="listbox"]');
+  await studentTrigger.click();
+  const studentDialog = page.getByRole("dialog", { name: "Chọn học viên" });
+  await expect(studentDialog).toBeVisible();
+  const studentOptions = studentDialog.getByRole("option");
+  expect(await studentOptions.count()).toBeGreaterThan(1);
+  await studentOptions.nth(1).click();
+  await expect(studentDialog).toBeHidden();
+  await expect(page.locator(`[data-visit-id="${data.visit_id}"]`)).toBeVisible();
+
+  // Trả về "Tất cả học viên" trước khi mở Tổng hợp để giữ scope cohort.
+  await studentTrigger.click();
+  await page.getByRole("option", { name: "Tất cả học viên" }).click();
+  await expect(studentDialog).toBeHidden();
 
   await page.getByRole("button", { name: "Tổng hợp" }).click();
   await expect(
@@ -158,4 +178,74 @@ test("replay thiếu layout giữ PDF đúng tỷ lệ và phân biệt trạng 
   await page.reload();
   await page.getByRole("button", { name: /Slide 2.*Không có mẫu/ }).click();
   await expect(page.getByText("Chưa ghi nhận mẫu gaze cho lượt xem này.")).toBeVisible();
+});
+
+test("đổi ca không tải lại trang và URL vẫn chia sẻ được", async ({
+  page,
+  request,
+}) => {
+  const data = fixtures();
+  const cloneId = "e2e00000-0000-4000-8000-000000000001";
+  await authenticate(page, request, "teacher");
+
+  // Nhân bản ca seed thành ca thứ hai để kiểm tra chuyển ca.
+  let cloneStartedAt = new Date().toISOString();
+  await page.route(
+    `**/api/teacher/courses/${data.course_id}/visits*`,
+    async (route) => {
+      const response = await route.fetch();
+      const rows = (await response.json()) as Array<Record<string, unknown>>;
+      const base = rows[0];
+      if (!base) {
+        await route.fulfill({ response, json: rows });
+        return;
+      }
+      cloneStartedAt = new Date(
+        Date.parse(String(base.startedAt)) + 60 * 60_000,
+      ).toISOString();
+      await route.fulfill({
+        response,
+        json: [{ ...base, id: cloneId, startedAt: cloneStartedAt }, ...rows],
+      });
+    },
+  );
+
+  await page.route(`**/api/teacher/visits/${cloneId}/replay*`, async (route) => {
+    const response = await page.request.get(
+      `/api/teacher/visits/${data.visit_id}/replay`,
+    );
+    const replay = await response.json();
+    replay.visit.visitId = cloneId;
+    replay.visit.startedAt = cloneStartedAt;
+    // Giữ trễ để thấy trạng thái "Đang tải ca…" thay vì skeleton toàn khung.
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    await route.fulfill({ status: 200, json: replay });
+  });
+
+  await page.route(`**/api/teacher/visits/${cloneId}/samples*`, async (route) => {
+    const url = new URL(route.request().url());
+    url.pathname = url.pathname.replace(cloneId, data.visit_id);
+    const response = await page.request.get(url.toString());
+    await route.fulfill({ status: response.status(), json: await response.json() });
+  });
+
+  await page.goto(
+    `/teacher/courses/${data.course_id}?tab=visualization&mode=replay&visitId=${data.visit_id}`,
+  );
+  await expect(page.getByText("2 lượt xem", { exact: true })).toBeVisible();
+
+  // Marker sống trong `window`: nếu trang bị tải lại thật thì marker biến mất.
+  await page.evaluate(() => {
+    (window as Window & { __replayAlive?: boolean }).__replayAlive = true;
+  });
+
+  await page.locator(`[data-visit-id="${cloneId}"]`).click();
+  await expect(page.getByText("Đang tải ca…")).toBeVisible();
+  await expect(page.getByText("Đang tải ca…")).toBeHidden();
+  await expect(page).toHaveURL(new RegExp(`visitId=${cloneId}`));
+  expect(
+    await page.evaluate(
+      () => (window as Window & { __replayAlive?: boolean }).__replayAlive,
+    ),
+  ).toBe(true);
 });

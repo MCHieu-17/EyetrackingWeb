@@ -73,6 +73,10 @@ deploy, benchmark nằm ở `README.md`, `backend/README.md`, `db/README.md`,
 - Replay đếm mẫu thô độc lập với layout. Khi thiếu layout, PDF xem trước
   theo tỷ lệ trang và tọa độ thô chỉ hiển thị trong bảng mẫu. Layout và batch
   dùng chung bộ sinh UUID, kể cả khi thiếu `crypto.randomUUID`.
+- Tab Trực quan hoá giữ ca đang chọn trong state cục bộ và đồng bộ URL bằng
+  `history.replaceState`; không dùng `router.push/replace` khi chọn ca (tránh
+  RSC round-trip và unmount player/PDF). Deep link `?visitId=` vẫn được đọc một
+  lần khi mở tab.
 - Gaze token HMAC 15 phút, ký ở backend và verify offline bằng
   `GAZE_TOKEN_SECRET`; mỗi tài khoản chỉ một phiên gaze, tab thứ hai nhận
   `409 gaze_session_active`. Display guard chỉ là best-effort.

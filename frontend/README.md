@@ -191,6 +191,11 @@ AOI editor:
 
 Tab Trực quan hoá (replay):
 
+- bố cục desktop một màn hình: danh sách ca / dòng thời gian / thống kê AOI thu
+  gọn hai bên, slide chiếm phần lớn diện tích; stage tự đo vùng trống để vừa
+  khít (không cuộn trang);
+- bộ lọc chỉ còn khoảng thời gian + học viên; chọn ca giữ state cục bộ và ghi
+  URL bằng `history.replaceState` (không `router.push`) để không reload trang;
 - chỉ vẽ vùng giao diện suy ra từ `view_layouts.elements` của đúng layout đang
   xem; vùng không active chỉ còn viền, vùng đang nhìn mới tô nền, nhãn mặc
   định chỉ hiện ở vùng đang nhìn;
