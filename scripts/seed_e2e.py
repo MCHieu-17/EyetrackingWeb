@@ -88,6 +88,13 @@ async def main(output: Path) -> None:
         target.write_bytes(pdf)
 
         async with conn.transaction():
+            # Replay seed cần AOI UI tương ứng với snapshot slide đã đo.
+            await conn.execute(
+                "INSERT INTO aois (ui_schema, code, name, geometry, kind) "
+                "VALUES ('reader-v1', 'slide', 'Slide', $1::jsonb, 'ui') "
+                "ON CONFLICT (ui_schema, code) WHERE ui_schema IS NOT NULL DO NOTHING",
+                json.dumps({"selector": "[data-aoi=slide]"}),
+            )
             await conn.execute(
                 """
                 INSERT INTO courses

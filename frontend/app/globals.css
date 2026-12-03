@@ -81,8 +81,6 @@
   --color-chart-8: var(--chart-8);
   --color-chart-track: var(--chart-track);
   --color-chart-grid: var(--chart-grid);
-  --color-heatmap-low: var(--heatmap-low);
-  --color-heatmap-high: var(--heatmap-high);
   --color-brand-cyan: var(--brand-cyan);
   --color-brand-cyan-soft: var(--brand-cyan-soft);
   --color-brand-dark: var(--brand-dark);
@@ -197,6 +195,14 @@
   --heatmap: 217 92 20;
   --heatmap-low: #fbe7da;
   --heatmap-high: #b4480c;
+  /* Thang 5 mốc cho bản đồ nhiệt dạng quầng (heatmap-card + legend).
+     Định dạng `r g b` để dùng với rgb(var(--heatmap-ramp-N)). Không tách bản
+     `.dark`: canvas heatmap luôn đè lên trang PDF nền trắng. */
+  --heatmap-ramp-1: 37 99 235;
+  --heatmap-ramp-2: 16 185 129;
+  --heatmap-ramp-3: 234 179 8;
+  --heatmap-ramp-4: 249 115 22;
+  --heatmap-ramp-5: 220 38 38;
 
   --radius: 0.75rem;
 

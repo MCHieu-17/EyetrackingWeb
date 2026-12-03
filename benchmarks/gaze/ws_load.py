@@ -17,6 +17,7 @@ import statistics
 import sys
 import time
 import urllib.request
+from collections.abc import Callable
 from pathlib import Path
 
 import cv2
@@ -51,7 +52,10 @@ def health(url: str) -> dict | None:
         return None
 
 
-async def run_client(ws_url: str, sid: str, jpeg: bytes, fps: float, duration: float, token: str) -> dict:
+async def run_client(
+    ws_url: str, sid: str, jpeg: bytes, fps: float, duration: float, token: str,
+    *, presentation_id: str | None = None, on_result: Callable[[dict], None] | None = None,
+) -> dict:
     interval = 1.0 / fps
     send_times: dict[int, float] = {}
     rtts: list[float] = []
@@ -70,6 +74,8 @@ async def run_client(ws_url: str, sid: str, jpeg: bytes, fps: float, duration: f
                 raw = await ws.recv()
                 now = time.perf_counter()
                 data = json.loads(raw)
+                if on_result is not None:
+                    on_result(data)
                 received += 1
                 status = str(data.get("status", "unknown"))
                 statuses[status] = statuses.get(status, 0) + 1
@@ -91,7 +97,7 @@ async def run_client(ws_url: str, sid: str, jpeg: bytes, fps: float, duration: f
                     await asyncio.sleep(min(next_at - now, end_at - now))
                     continue
                 send_times[sequence] = now
-                await ws.send(encode_frame(sequence, jpeg, sid))
+                await ws.send(encode_frame(sequence, jpeg, presentation_id or sid))
                 sent += 1
                 sequence += 1
                 next_at += interval

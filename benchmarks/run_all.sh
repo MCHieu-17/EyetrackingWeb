@@ -172,7 +172,11 @@ prepare_fixtures() {
       --out "$fixture_dir/lecture_20p.pdf" --meta "$fixture_dir/pdf.json" \
       --pages "${BENCH_FIXTURE_PAGES:-20}"
     if [ "$need_fixtures" -eq 1 ]; then
-      compose exec -T --user root backend python /bench/lib/seed_bench.py \
+      local gaze_targets=()
+      if [ -n "${BENCH_GAZE_TARGETS:-}" ]; then
+        gaze_targets=(--gaze-targets "$BENCH_GAZE_TARGETS")
+      fi
+      compose exec -T --user root backend python /bench/lib/seed_bench.py "${gaze_targets[@]}" \
         --scale "$SCALE" --fixtures-dir "$fixture_dir" \
         --ingest-slides "${BENCH_INGEST_SLIDES:-20}" --out "$fixture_dir/fixtures.json"
     fi

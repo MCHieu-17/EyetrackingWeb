@@ -1,8 +1,9 @@
 from datetime import datetime, timezone
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import StreamingResponse
-from sqlalchemy import func, select, tuple_
+from sqlalchemy import func, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -62,6 +63,14 @@ async def _visit_with_course(
     return visit, course, enrollment, student, profile
 
 
+def _visit_search_pattern(text: str) -> str:
+    """Escape ký tự đại diện để `q` là tìm chuỗi con, không phải glob."""
+    escaped = (
+        text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    )
+    return f"%{escaped}%"
+
+
 @router.get(
     "/teacher/courses/{course_id}/visits",
     response_model=list[CourseVisitRowOut],
@@ -71,6 +80,14 @@ async def list_course_visits(
     student_id: str | None = Query(default=None, alias="studentId"),
     from_time: datetime | None = Query(default=None, alias="from"),
     to_time: datetime | None = Query(default=None, alias="to"),
+    q: str | None = Query(default=None, max_length=100),
+    status_filter: Literal["active", "ended", "expired"] | None = Query(
+        default=None, alias="status"
+    ),
+    sort: Literal["recent", "oldest", "gaze", "duration", "student"] = Query(
+        default="recent"
+    ),
+    has_data: bool = Query(default=False, alias="hasData"),
     include_short: bool = Query(default=True, alias="includeShort"),
     limit: int = Query(default=200, ge=1, le=1000),
     offset: int = Query(default=0, ge=0),
@@ -79,10 +96,19 @@ async def list_course_visits(
 ):
     course = await get_viewable_course(db, course_id, user)
 
+    if from_time is not None and to_time is not None and from_time > to_time:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="'from' phải nhỏ hơn hoặc bằng 'to'",
+        )
+
+    search = (q or "").strip()
     cache_key = (
         f"course:visits:{course.id}:{student_id or '-'}:"
         f"{from_time.isoformat() if from_time else '-'}:"
         f"{to_time.isoformat() if to_time else '-'}:"
+        f"{search.lower() or '-'}:{status_filter or '-'}:{sort}:"
+        f"{int(has_data)}:"
         f"{int(include_short)}:{limit}:{offset}"
     )
     cached = await get_json(cache_key)
@@ -98,11 +124,29 @@ async def list_course_visits(
         base_filters.append(CourseVisit.started_at >= from_time)
     if to_time is not None:
         base_filters.append(CourseVisit.started_at <= to_time)
+    if status_filter:
+        base_filters.append(CourseVisit.status == status_filter)
+    if search:
+        pattern = _visit_search_pattern(search)
+        base_filters.append(
+            or_(
+                User.full_name.ilike(pattern, escape="\\"),
+                User.email.ilike(pattern, escape="\\"),
+                StudentProfile.student_code.ilike(pattern, escape="\\"),
+            )
+        )
+
+    visit_page_stmt = select(CourseVisit.id.label("visit_id")).join(
+        Enrollment, Enrollment.id == CourseVisit.enrollment_id
+    )
+    if search:
+        # Join chỉ khi tìm kiếm để giữ nguyên chi phí của query mặc định.
+        visit_page_stmt = visit_page_stmt.join(
+            User, User.id == Enrollment.student_id
+        ).outerjoin(StudentProfile, StudentProfile.user_id == User.id)
 
     visit_page = (
-        select(CourseVisit.id.label("visit_id"))
-        .join(Enrollment, Enrollment.id == CourseVisit.enrollment_id)
-        .where(*base_filters)
+        visit_page_stmt.where(*base_filters)
         .order_by(CourseVisit.started_at.desc())
         .offset(offset)
         .limit(limit)
@@ -159,6 +203,27 @@ async def list_course_visits(
         .subquery()
     )
 
+    # Sắp xếp áp dụng trong cửa sổ `limit` đã chọn theo `started_at` ở CTE trên.
+    order_by = {
+        "recent": (CourseVisit.started_at.desc(),),
+        "oldest": (CourseVisit.started_at.asc(),),
+        "gaze": (
+            func.coalesce(metrics.c.gaze_count, 0).desc(),
+            CourseVisit.started_at.desc(),
+        ),
+        "duration": (
+            func.coalesce(metrics.c.tracked_duration_ms, 0).desc(),
+            CourseVisit.started_at.desc(),
+        ),
+        "student": (
+            func.lower(func.coalesce(User.full_name, User.email, "")).asc(),
+            CourseVisit.started_at.desc(),
+        ),
+    }[sort]
+    # Sắp theo thời gian đã có thứ tự ổn định từ index; các kiểu sắp theo cột
+    # aggregate cần tiebreaker để phân trang không nhảy.
+    tiebreak = () if sort in ("recent", "oldest") else (CourseVisit.id,)
+
     stmt = (
         select(
             CourseVisit,
@@ -177,8 +242,10 @@ async def list_course_visits(
         .outerjoin(StudentProfile, StudentProfile.user_id == User.id)
         .outerjoin(session_counts, session_counts.c.visit_id == CourseVisit.id)
         .outerjoin(metrics, metrics.c.visit_id == CourseVisit.id)
-        .order_by(CourseVisit.started_at.desc())
+        .order_by(*order_by, *tiebreak)
     )
+    if has_data:
+        stmt = stmt.where(func.coalesce(metrics.c.gaze_count, 0) > 0)
 
     rows = (await db.execute(stmt)).all()
     out = [

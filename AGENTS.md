@@ -70,6 +70,9 @@ deploy, benchmark nằm ở `README.md`, `backend/README.md`, `db/README.md`,
 - Heatmap/tổng hợp chỉ tin view `ready` + `analysis_version = gaze-metrics-v8`
   + grid đủ 24×24; sai thì đánh stale. Sửa/xoá AOI hoặc layout ⇒ enqueue
   `analyze_lesson`, không xoá gaze thô.
+- Replay đếm mẫu thô độc lập với layout. Khi thiếu layout, PDF xem trước
+  theo tỷ lệ trang và tọa độ thô chỉ hiển thị trong bảng mẫu. Layout và batch
+  dùng chung bộ sinh UUID, kể cả khi thiếu `crypto.randomUUID`.
 - Gaze token HMAC 15 phút, ký ở backend và verify offline bằng
   `GAZE_TOKEN_SECRET`; mỗi tài khoản chỉ một phiên gaze, tab thứ hai nhận
   `409 gaze_session_active`. Display guard chỉ là best-effort.

@@ -248,6 +248,20 @@ Tab Tổng hợp mặc định lọc **90 ngày gần nhất** (hiện trong ô 
 ngày”); xoá cả hai ô để xem toàn bộ lịch sử. Heatmap theo slide dùng cùng cửa
 sổ thời gian này.
 
+Tab **Xem lại ca học** mặc định lọc **30 ngày gần nhất** với preset Hôm nay /
+7 / 30 / 90 ngày và Tất cả. Bộ lọc gồm tìm theo tên, mã sinh viên hoặc email
+(⌘K/Ctrl+K), trạng thái ca, “chỉ ca có dữ liệu” và sắp xếp; `↑↓`/`Enter` chọn
+ca, `[`/`]` nhảy ca trước/sau. Bộ lọc nằm trên URL (`q`, `from`, `to`,
+`status`, `sort`, `studentId`, `visitId`) nên chia sẻ được. API tương ứng là
+`GET /teacher/courses/{id}/visits` với các query `q`, `status`, `sort`
+(`recent|oldest|gaze|duration|student`), `hasData`; `sort` chỉ áp dụng trong
+cửa sổ `limit` (tối đa 1000 ca) đã chọn theo thời gian bắt đầu.
+
+Trong replay, `Không có mẫu` là số đếm từ gaze thô. `Thiếu layout` vẫn có
+thể xuất hiện khi còn mẫu. Khi layout không dùng được, giáo viên xem trang
+PDF theo tỷ lệ trang và có thể đọc tọa độ viewport của mẫu còn lưu. Trình
+đọc báo khi đang chờ hình học PDF, mất kết nối hoặc gửi batch gaze gặp lỗi.
+
 **Lưu trữ slide** — mặc định dùng volume local:
 
 ```env
@@ -261,6 +275,7 @@ Nếu dùng Cloudflare R2, đặt `STORAGE_PROVIDER=r2` và điền **đủ cả
 **Chatbot RAG** — cần `LLM_BASE_URL` và `LLM_MODEL` (cùng các biến `LLM_*`/
 `VLM_*` liên quan; `LLM_API_KEY` nếu endpoint yêu cầu auth). Nếu không có quyền
 gọi endpoint LLM, các chức năng khác vẫn chạy nhưng chat và ingest slide sẽ lỗi.
+
 
 ## 4. Khởi động lần đầu
 
@@ -423,7 +438,7 @@ trường mới và không build lại image.
 | `/` | Landing page |
 | `/account/login` | Đăng nhập |
 | `/teacher` | Danh sách khóa của giáo viên |
-| `/teacher/courses/{id}` | Workspace giáo viên: nội dung, thông tin, cài đặt, học viên, AOI |
+| `/teacher/courses/{id}` | Workspace giáo viên: nội dung, thông tin, cài đặt, học viên, AOI, Trực quan hoá (xem lại ca học có lọc/tìm kiếm) |
 | `/student` | Dashboard học viên |
 | `/student/courses/{id}` | Học slide/quiz |
 | `/student/courses/{id}/calibrate` | Calibration webcam |

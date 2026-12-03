@@ -25,28 +25,7 @@ import { csvForSummary, visibleAois } from "./summary-helpers";
 import { SummaryCards } from "./summary-cards";
 import { SummaryFilters } from "./summary-filters";
 import { VisitTrendChart } from "./visit-trend-chart";
-
-function localDateIso(value: string, endOfDay = false): string | undefined {
-  if (!value) return undefined;
-  const date = new Date(`${value}T${endOfDay ? "23:59:59.999" : "00:00:00.000"}`);
-  return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
-}
-
-// Cửa sổ mặc định của tab Tổng hợp: chặn scan toàn bộ lịch sử ở production
-// nhưng vẫn cho người dùng xoá ngày để xem all-time.
-const DEFAULT_WINDOW_DAYS = 90;
-
-function dateInputValue(date: Date): string {
-  const offsetMs = date.getTimezoneOffset() * 60_000;
-  return new Date(date.getTime() - offsetMs).toISOString().slice(0, 10);
-}
-
-function defaultDateRange(): { from: string; to: string } {
-  const to = new Date();
-  const from = new Date(to);
-  from.setDate(from.getDate() - DEFAULT_WINDOW_DAYS);
-  return { from: dateInputValue(from), to: dateInputValue(to) };
-}
+import { defaultSummaryRange, localDateIso } from "../date-range";
 
 interface SummaryQueryInput {
   scope: SummaryScope;
@@ -132,7 +111,7 @@ export function SummaryPanel({
   const [scope, setScope] = useState<SummaryScope>(
     initialStudentId ? "student" : initialScope,
   );
-  const [initialRange] = useState(defaultDateRange);
+  const [initialRange] = useState(defaultSummaryRange);
   const [studentId, setStudentId] = useState(initialStudentId ?? "");
   const [selectedStudentIds, setSelectedStudentIds] = useState<string[]>([]);
   const [visitId, setVisitId] = useState("");
@@ -216,7 +195,7 @@ export function SummaryPanel({
   const summary = useAoiSummary(courseId, query, enabled);
 
   const resetFilters = () => {
-    const range = defaultDateRange();
+    const range = defaultSummaryRange();
     setStudentId("");
     setSelectedStudentIds([]);
     setVisitId("");

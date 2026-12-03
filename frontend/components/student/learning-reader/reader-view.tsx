@@ -44,6 +44,7 @@ export interface ReaderViewProps {
   onNextSlide: () => void;
   onCitationNavigate: (citation: ChatCitation) => boolean;
   gazeSource: GazeSource;
+  gazeNotice: string | null;
   calibrationRequired: boolean;
   /** Luồng camera dùng chung với gaze tracker (null = không có camera). */
   cameraPreviewStream: MediaStream | null;
@@ -87,6 +88,7 @@ export function ReaderView({
   onNextSlide,
   onCitationNavigate,
   gazeSource,
+  gazeNotice,
   calibrationRequired,
   cameraPreviewStream,
   showCameraPreview,
@@ -136,6 +138,7 @@ export function ReaderView({
             activeLessonId={activeLessonId}
             calibrationRequired={calibrationRequired}
             gazeSource={gazeSource}
+            gazeNotice={gazeNotice}
             hasContent={slides.length > 0 || activeIsQuiz}
           />
         }

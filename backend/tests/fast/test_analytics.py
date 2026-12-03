@@ -6,7 +6,7 @@ import json
 
 import pytest
 
-from tests.conftest import execute, new_uuid
+from tests.conftest import create_user, execute, fetch_one, new_uuid
 from tests.support.scenario import build_lesson_gaze
 
 pytestmark = pytest.mark.fast
@@ -64,6 +64,66 @@ async def test_visits_and_summary_include_short(client_factory):
     [visit_row] = short_filtered_visits.json()
     assert visit_row["gazeCount"] == 0
     assert visit_row["lessonSessionCount"] == 1
+
+
+async def test_course_visits_filters_and_sort(client_factory):
+    """`q`/`status`/`sort`/`hasData` lọc đúng và không dùng chung cache."""
+    data = await _data(client_factory)
+    client = data["teacher_client"]
+    course_id = data["ids"]["course_id"]
+    visit_id = data["visit_id"]
+    url = f"/teacher/courses/{course_id}/visits"
+
+    other = await create_user(full_name="Zed Filter")
+    enrollment_id = new_uuid()
+    await execute(
+        "INSERT INTO enrollments (id, course_id, student_id, status) "
+        "VALUES (:id, :course, :student, 'active')",
+        {"id": enrollment_id, "course": course_id, "student": other["id"]},
+    )
+    other_visit = new_uuid()
+    await execute(
+        "INSERT INTO course_visits "
+        "(id, enrollment_id, started_at, ended_at, last_seen_at, status) "
+        "VALUES (:id, :enrollment, now() - interval '5 days', "
+        "now() - interval '5 days', now() - interval '5 days', 'ended')",
+        {"id": other_visit, "enrollment": enrollment_id},
+    )
+    profile = await fetch_one(
+        "SELECT student_code FROM student_profiles WHERE user_id = :id",
+        {"id": other["id"]},
+    )
+    assert profile is not None
+
+    by_code = await client.get(url, params={"q": profile["student_code"]})
+    assert by_code.status_code == 200, by_code.text
+    assert [row["id"] for row in by_code.json()] == [other_visit]
+
+    by_name = await client.get(url, params={"q": "zed filter"})
+    assert [row["id"] for row in by_name.json()] == [other_visit]
+
+    # `%` phải là ký tự thường, không được thành wildcard.
+    wildcard = await client.get(url, params={"q": "%"})
+    assert wildcard.json() == []
+
+    oldest = await client.get(url, params={"sort": "oldest"})
+    assert [row["id"] for row in oldest.json()] == [other_visit, visit_id]
+
+    with_data = await client.get(url, params={"hasData": "true"})
+    assert [row["id"] for row in with_data.json()] == [visit_id]
+
+    ended = await client.get(url, params={"status": "ended"})
+    assert [row["id"] for row in ended.json()] == [other_visit]
+
+    invalid = await client.get(
+        url,
+        params={"from": "2026-01-02T00:00:00Z", "to": "2026-01-01T00:00:00Z"},
+    )
+    assert invalid.status_code == 422
+
+    # Cache Redis phải tách theo `q` (5s TTL): đổi bộ lọc trả kết quả khác.
+    again = await client.get(url, params={"q": profile["student_code"]})
+    assert [row["id"] for row in again.json()] == [other_visit]
 
 
 async def test_replay_samples_and_gaze(client_factory):

@@ -73,3 +73,31 @@ tại 8101, chatbot tại 8102, PostgreSQL tại 5436 và Redis tại 6380.
 `.runtime/`. Benchmark standalone và các phép đo độ chính xác gaze dùng các
 script trong `gaze/`; lịch sử nguồn dữ liệu nghiên cứu nằm trong
 [tài liệu gaze](../docs/gaze/README.md).
+
+## Đo capture qua nginx đến replay
+
+Dùng fixture 10 sinh viên và stack benchmark cô lập. Lệnh ghi JSON từng client
+với số phản hồi WebSocket, số mẫu backend xác nhận, số mẫu đọc lại từ replay
+theo layout và p95. Mỗi client phải có tối thiểu 80% FPS mục tiêu ở mẫu
+`ok` và khớp số mẫu gửi, ACK và đọc lại.
+
+```bash
+BENCH_GAZE_TARGETS=10 ./benchmarks/run_all.sh --only backend,gaze --quick --scale tiny --keep --run-id gaze-class
+source benchmarks/lib/common.sh
+compose exec -T --user root gaze python /bench/gaze/class_capture.py \
+  --tokens /bench/results/gaze-class/.runtime/tokens.json \
+  --fixtures /bench/results/gaze-class/fixtures.json \
+  --out /bench/results/gaze-class/gaze/class-capture.json \
+  --clients 1,8 --seconds 60 --fps 15
+```
+
+Khi lặp trên cùng DB đã seed, dùng `--layout-no` cao hơn các lần đo trước.
+Lệnh chạy các client từ cùng một IP và chuẩn bị hiệu chỉnh tuần tự. Để
+mô phỏng 8+1+1, dùng `--clients 10` và truyền hai lần `--other-url`. Mỗi URL
+trỏ đến một interface nginx mà client truy cập từ IP nguồn riêng, ví dụ hai
+mạng Docker benchmark cô lập. JSON ghi số client theo URL để đối chiếu bố
+trí mạng. Giới hạn IP được kiểm tra ở nginx trên các kết nối thật.
+
+Pilot lớp học dùng 8 máy cùng Wi-Fi và 2 máy qua 4G/5G, hiệu chỉnh đồng thời,
+đổi slide và thử kết nối lại. Đo trên stack lớp học với `GAZE_FPS` đang triển
+khai.

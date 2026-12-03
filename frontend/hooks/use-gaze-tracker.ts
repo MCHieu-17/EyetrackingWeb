@@ -244,6 +244,7 @@ export function useGazeTracker({
           }
           if (activeWs === ws) activeWs = null;
           if (finishActiveWs === finish) finishActiveWs = null;
+          if (!disposed && result === "retry") setSource("off");
           resolve(result);
         };
         finishActiveWs = finish;
@@ -338,6 +339,7 @@ export function useGazeTracker({
           }
           // Một kết nối thành công phải reset ngân sách reconnect; nếu không,
           // vài lần rớt mạng rải rác trong phiên dài sẽ làm tracker bỏ cuộc.
+          setSource("real");
           onOpen?.();
           scheduleSend();
         };
@@ -504,9 +506,6 @@ export function useGazeTracker({
       return cleanup;
     }
 
-    queueMicrotask(() => {
-      if (!disposed) setSource("real");
-    });
     void run();
     return cleanup;
   }, [enabled, calibrated, allowSimulation, courseId]);

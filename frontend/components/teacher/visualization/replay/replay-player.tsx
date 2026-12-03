@@ -35,9 +35,19 @@ const REBUILD_POLL_INTERVAL_MS = 1_000;
 export function ReplayPlayer({
   courseId,
   replay,
+  visitNav,
 }: {
   courseId: string;
   replay: VisitReplay;
+  /** Điều hướng giữa các ca trong danh sách đã lọc (xem lại nhanh). */
+  visitNav?: {
+    position: string | null;
+    canPrev: boolean;
+    canNext: boolean;
+    onPrev: () => void;
+    onNext: () => void;
+    onChange: () => void;
+  };
 }) {
   const allViews = replay.views;
   const minDwellMs = replay.visit.minDwellMs ?? 1000;
@@ -205,8 +215,51 @@ export function ReplayPlayer({
             {replay.student.code || replay.student.email || "—"} ·{" "}
             {formatDateTime(replay.visit.startedAt)}
           </p>
+          {visitNav && (
+            <div className="mt-3 flex flex-wrap items-center gap-1.5">
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                onClick={visitNav.onPrev}
+                disabled={!visitNav.canPrev}
+                aria-label="Ca trước"
+              >
+                <Icon name="ri-arrow-left-s-line" className="size-3.5" />
+                Ca trước
+              </Button>
+              {visitNav.position && (
+                <span className="px-1 text-[11px] font-semibold text-muted-foreground">
+                  Ca {visitNav.position}
+                </span>
+              )}
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                onClick={visitNav.onNext}
+                disabled={!visitNav.canNext}
+                aria-label="Ca sau"
+              >
+                Ca sau
+                <Icon name="ri-arrow-right-s-line" className="size-3.5" />
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                onClick={visitNav.onChange}
+              >
+                <Icon name="ri-list-unordered" className="size-3.5" />
+                Đổi ca
+              </Button>
+            </div>
+          )}
         </div>
-        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+        <div
+          data-testid="replay-visit-meta"
+          className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground"
+        >
           <Badge variant={replay.visit.status === "ended" ? "secondary" : "success"}>
             {replay.visit.status === "ended"
               ? "Đã kết thúc"
@@ -342,14 +395,23 @@ export function ReplayPlayer({
               onNextView={player.nextView}
             />
 
-            {samplesQuery.isLoading && (
-              <p className="text-center text-xs text-muted-foreground">Đang tải mẫu gaze…</p>
-            )}
-            {samplesQuery.isError && (
-              <p className="text-center text-xs text-destructive">
+            {samplesQuery.isLoading ? (
+              <p role="status" className="text-center text-xs text-muted-foreground">
+                Đang tải mẫu gaze…
+              </p>
+            ) : samplesQuery.isError ? (
+              <p role="status" className="text-center text-xs text-destructive">
                 Không tải được mẫu gaze của lượt xem này.
               </p>
-            )}
+            ) : currentView.sampleCount === 0 ? (
+              <p className="text-center text-xs text-muted-foreground">
+                Chưa ghi nhận mẫu gaze cho lượt xem này.
+              </p>
+            ) : samples.length === 0 ? (
+              <p role="status" className="text-center text-xs text-muted-foreground">
+                API chưa trả mẫu cho lượt xem có dữ liệu.
+              </p>
+            ) : null}
           </div>
 
           <div className="min-h-0 lg:h-[calc(100dvh-250px)]">

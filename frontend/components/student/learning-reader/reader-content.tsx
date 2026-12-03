@@ -28,8 +28,9 @@ import {
   type GazeBatchInput,
   type GazeSample,
 } from "@/lib/api/student";
-import { flushGazeQueue, queueGazeBatch } from "@/lib/gaze-sender";
+import { flushGazeQueue, onGazeDelivery, queueGazeBatch } from "@/lib/gaze-sender";
 import { createPresentation } from "@/lib/api/aoi";
+import { newGazeUuid } from "@/lib/gaze/uuid";
 import { layoutDefinition } from "@/lib/aoi/layout-registry";
 import {
   isFrameForActiveContext,
@@ -235,7 +236,7 @@ export function ReaderContent({ courseId }: { courseId: string }) {
       // `view_layouts` cùng transaction nên mẫu đầu tiên đã trỏ đúng hình học.
       const layout = layoutDefinition(layoutId);
       const input: GazeBatchInput = {
-        batchId: globalThis.crypto?.randomUUID?.() ?? `batch-${Date.now()}`,
+        batchId: newGazeUuid(),
         presentationId: presentation,
         layoutId,
         sequenceStart: Math.min(...sequences),
@@ -347,7 +348,10 @@ export function ReaderContent({ courseId }: { courseId: string }) {
   ]);
 
   useEffect(() => {
-    void flushGazeQueue();
+    const flush = () => void flushGazeQueue();
+    flush();
+    window.addEventListener("online", flush);
+    return () => window.removeEventListener("online", flush);
   }, []);
 
   const previousLessonRef = useRef<string | null>(null);
@@ -360,6 +364,22 @@ export function ReaderContent({ courseId }: { courseId: string }) {
   }, [activeLessonId, closeLearningSession]);
 
   const learningSessionId = learningSessionIds[activeLessonId];
+  const [delivery, setDelivery] = useState<{
+    sessionId: string;
+    retrying: boolean;
+    lost: boolean;
+  } | null>(null);
+  useEffect(() => onGazeDelivery((event) => {
+    if (event.sessionId !== learningSessionId) return;
+    setDelivery((previous) => ({
+      sessionId: event.sessionId,
+      retrying: event.state === "retry",
+      lost:
+        event.state === "rejected" ||
+        event.state === "storage_error" ||
+        (previous?.sessionId === event.sessionId && previous.lost),
+    }));
+  }), [learningSessionId]);
   const { data: slides = [], isLoading: slidesLoading } = useLessonSlides(
     activeIsQuiz ? "" : activeLessonId,
     learningSessionId,
@@ -539,7 +559,9 @@ export function ReaderContent({ courseId }: { courseId: string }) {
   const setCommittedLayout = useCallback((next: {
     snapshotId: string | null;
     layoutGeneration: number;
+    ready: boolean;
   }) => {
+    aoiReadyRef.current = next.ready;
     aoiSnapshotIdRef.current = next.snapshotId;
     layoutGenerationRef.current = next.layoutGeneration;
   }, []);
@@ -838,6 +860,15 @@ export function ReaderContent({ courseId }: { courseId: string }) {
       onNextSlide={goToNextSlide}
       onCitationNavigate={handleCitationNavigate}
       gazeSource={gazeSource}
+      gazeNotice={
+        delivery?.sessionId === learningSessionId && delivery?.lost
+          ? "Một phần dữ liệu điểm nhìn chưa được ghi. Hãy báo người phụ trách buổi thu."
+          : delivery?.sessionId === learningSessionId && delivery?.retrying
+            ? "Chưa gửi được dữ liệu điểm nhìn. Hệ thống đang thử lại."
+            : trackingAllowed && gazeSource === "real" && !activeIsQuiz && presentationId && !aoiSnapshot.ready
+              ? "Đang chờ đo vị trí trang PDF để ghi điểm nhìn."
+              : null
+      }
       calibrationRequired={calibrationRequired}
       cameraPreviewStream={gazeStream}
       showCameraPreview={showCameraPreview}

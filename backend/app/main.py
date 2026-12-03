@@ -5,6 +5,8 @@ import time
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import select
@@ -111,6 +113,20 @@ async def db_pool_timeout_handler(request: Request, exc: SATimeoutError):
     )
 
 
+@app.exception_handler(RequestValidationError)
+async def log_gaze_validation_error(request: Request, exc: RequestValidationError):
+    if request.method == "POST" and request.url.path.endswith("/gaze-batches"):
+        # Chỉ log vị trí/mã lỗi, vì exc.errors() còn chứa payload gaze đầu vào.
+        issues = {(item["loc"], item["type"]) for item in exc.errors()}
+        performance_logger.warning(
+            "gaze_batch_invalid id=%s path=%s issues=%s",
+            request.state.request_id,
+            request.url.path,
+            sorted(issues, key=str)[:8],
+        )
+    return await request_validation_exception_handler(request, exc)
+
+
 REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 
 
@@ -118,6 +134,7 @@ REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 async def request_timing(request, call_next):
     incoming_id = request.headers.get("x-request-id", "")
     request_id = incoming_id if REQUEST_ID_PATTERN.fullmatch(incoming_id) else secrets.token_hex(8)
+    request.state.request_id = request_id
     started = time.perf_counter()
     try:
         response = await call_next(request)
@@ -136,7 +153,10 @@ async def request_timing(request, call_next):
     existing_timing = response.headers.get("Server-Timing")
     app_timing = f"app;dur={duration_ms:.1f}"
     response.headers["Server-Timing"] = f"{existing_timing}, {app_timing}" if existing_timing else app_timing
-    if duration_ms >= 250 or request.url.path.startswith("/api/auth/"):
+    gaze_write_failed = response.status_code >= 400 and request.url.path.endswith(
+        ("/gaze-batches", "/presentations")
+    )
+    if duration_ms >= 250 or request.url.path.startswith("/api/auth/") or gaze_write_failed:
         performance_logger.info(
             "request id=%s method=%s path=%s status=%s duration_ms=%.1f",
             request_id,

@@ -1,6 +1,6 @@
 "use client";
 
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import {
   fetchCourseVisits,
   type CourseVisitsQuery,
@@ -26,6 +26,9 @@ export function useCourseVisits(
     queryKey: queryKeys.visualization.courseVisits(courseId, query),
     queryFn: () => fetchCourseVisits(courseId, query),
     enabled: Boolean(courseId),
+    // Đổi bộ lọc chỉ thay danh sách: giữ dữ liệu cũ trong lúc tải để panel
+    // không nháy skeleton và vẫn chọn được ca đang xem.
+    placeholderData: keepPreviousData,
   });
 }
 

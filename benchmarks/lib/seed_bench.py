@@ -843,6 +843,7 @@ class Seeder:
             targets.append(
                 {
                     "token_index": i,
+                    "visit_id": str(visit_id),
                     "session_id": str(session_id),
                     "presentation_id": str(view_id),
                     "layout_id": str(layout_id),
@@ -1046,6 +1047,7 @@ async def main() -> None:
     parser.add_argument("--dsn", default="")
     parser.add_argument("--fixtures-dir", default="/bench/fixtures")
     parser.add_argument("--ingest-slides", type=int, default=20)
+    parser.add_argument("--gaze-targets", type=int)
     parser.add_argument("--out", default="")
     parser.add_argument("--allow-non-bench", action="store_true")
     args = parser.parse_args()
@@ -1064,6 +1066,11 @@ async def main() -> None:
 
     cfg = scale_config(args.scale)
     cfg["ingest_slides"] = max(1, args.ingest_slides)
+    if args.gaze_targets is not None:
+        if not 1 <= args.gaze_targets <= cfg["students"]:
+            parser.error("--gaze-targets vượt số sinh viên trong fixture")
+        cfg["gaze_targets"] = args.gaze_targets
+        cfg["core_students"] = max(cfg["core_students"], args.gaze_targets)
     conn = await asyncpg.connect(dsn)
     try:
         await conn.execute("SET synchronous_commit=off")

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { LazyPdfPage } from "@/components/pdf/lazy-pdf-page";
 import { Icon } from "@/components/ui/icon";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -9,8 +9,10 @@ import { useAoiHeatmap } from "@/hooks/use-visualization";
 import { resolveMediaUrl } from "@/lib/api/client";
 import type { AoiSummaryQuery } from "@/lib/types/visualization";
 import { buildHeatmapQuery } from "./summary-helpers";
+import { drawHeatmapField } from "./heatmap-field";
 
-const GRID = 24;
+/** Giữ tham chiếu ổn định khi chưa có dữ liệu để effect không vẽ lại vô ích. */
+const EMPTY_GRID: number[][] = [];
 
 export function HeatmapCard({
   courseId,
@@ -61,6 +63,18 @@ export function HeatmapCard({
     setPageAspect(null);
   }, [pdfUrl, pageNumber]);
 
+  const max = heatmap.data?.max ?? 0;
+  const grid = heatmap.data?.grid ?? EMPTY_GRID;
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    // Nội suy + làm mượt ở client; ramp đọc từ token CSS nên legend và canvas
+    // luôn cùng thang màu. Canvas chỉ tồn tại khi max > 0.
+    drawHeatmapField(canvas, grid, opacity);
+  }, [grid, opacity]);
+
   if (lessons.length === 0) {
     return (
       <div className="rounded-2xl border border-dashed border-border px-4 py-10 text-center text-sm text-muted-foreground">
@@ -69,8 +83,6 @@ export function HeatmapCard({
     );
   }
 
-  const max = heatmap.data?.max ?? 0;
-  const grid = heatmap.data?.grid ?? [];
   const staleViewCount = heatmap.data?.staleViewCount ?? 0;
   const analyzedViewCount = heatmap.data?.analyzedViewCount ?? 0;
   // Chỉ báo "cần phân tích lại" khi chưa có view nào phân tích xong; nếu đã có
@@ -166,33 +178,12 @@ export function HeatmapCard({
 
           {/* PdfPage vẽ canvas ở z-10; overlay phải nằm trên (z-20) để không bị PDF che. */}
           {max > 0 && (
-            <div
-              className="pointer-events-none absolute inset-0 z-20 grid"
-              style={{
-                gridTemplateColumns: `repeat(${GRID}, minmax(0, 1fr))`,
-                gridTemplateRows: `repeat(${GRID}, minmax(0, 1fr))`,
-              }}
-              aria-label="Lưới heatmap 24x24"
-            >
-              {Array.from({ length: GRID }).map((_, y) =>
-                Array.from({ length: GRID }).map((__, x) => {
-                  const value = grid[y]?.[x] ?? 0;
-                  const alpha = value > 0 ? (value / max) * opacity : 0;
-                  return (
-                    <span
-                      key={`${x}-${y}`}
-                      style={{
-                        backgroundColor:
-                          alpha > 0
-                            ? `rgb(var(--heatmap) / ${Math.max(0.08, alpha)})`
-                            : "transparent",
-                      }}
-                      title={value > 0 ? `${value} mẫu` : undefined}
-                    />
-                  );
-                }),
-              )}
-            </div>
+            <canvas
+              ref={canvasRef}
+              role="img"
+              aria-label="Bản đồ nhiệt độ gaze"
+              className="pointer-events-none absolute inset-0 z-20 size-full"
+            />
           )}
 
           {max === 0 && (
@@ -238,7 +229,14 @@ export function HeatmapCard({
       <div className="flex flex-wrap items-center gap-3 text-[11px] text-muted-foreground">
         <span className="inline-flex items-center gap-2">
           Ít
-          <span className="h-2 w-24 rounded-full bg-gradient-to-r from-heatmap-low to-heatmap-high" />
+          <span
+            className="h-2 w-24 rounded-full"
+            style={{
+              // Phải khớp STOP_POSITIONS trong heatmap-field.ts.
+              backgroundImage:
+                "linear-gradient(90deg, rgb(var(--heatmap-ramp-1)) 0%, rgb(var(--heatmap-ramp-2)) 35%, rgb(var(--heatmap-ramp-3)) 60%, rgb(var(--heatmap-ramp-4)) 80%, rgb(var(--heatmap-ramp-5)) 100%)",
+            }}
+          />
           Nhiều
         </span>
         <span>{heatmap.data?.onSlideSampleCount ?? 0} mẫu trong slide</span>

@@ -239,8 +239,9 @@ export const ReplaySidebar = memo(function ReplaySidebar({
         <div className="rounded-[18px] border border-destructive/20 bg-destructive/10 p-4 text-xs text-destructive">
           <p className="font-semibold">Thiếu layout gốc</p>
           <p className="mt-1 leading-5">
-            Lượt xem này không có `view_layout` nên không thể kiểm tra vị trí
-            slide/vùng UI. Dữ liệu gaze thô vẫn còn.
+            {view.sampleCount > 0
+              ? `Còn ${view.sampleCount} mẫu gaze thô. Vị trí slide và vùng giao diện cần layout đã ghi.`
+              : "Lượt xem này chưa ghi nhận layout và mẫu gaze."}
           </p>
         </div>
       )}

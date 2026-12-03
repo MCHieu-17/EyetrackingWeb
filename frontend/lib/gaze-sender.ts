@@ -14,6 +14,54 @@ let flushing = false;
 let generation: string | null = null;
 const queuedFlushes: Array<{ sessionId?: string; keepalive: boolean }> = [];
 
+const retries = new Map<string, { at: number; timer: number }>();
+const DELIVERY_EVENT = "eyelearning:gaze-delivery";
+
+export interface GazeDeliveryEvent {
+  sessionId: string;
+  batchId?: string;
+  presentationId?: string;
+  state: "retry" | "stored" | "rejected" | "storage_error";
+  code?: string;
+  status?: number;
+  samples?: number;
+  stored?: number;
+  duplicate?: number;
+}
+
+function reportDelivery(event: GazeDeliveryEvent): void {
+  if (event.state === "rejected" || event.state === "storage_error") {
+    console.warn("Gaze batch delivery", event);
+  }
+  window.dispatchEvent(new CustomEvent(DELIVERY_EVENT, { detail: event }));
+}
+
+export function onGazeDelivery(callback: (event: GazeDeliveryEvent) => void) {
+  const listener = (event: Event) =>
+    callback((event as CustomEvent<GazeDeliveryEvent>).detail);
+  window.addEventListener(DELIVERY_EVENT, listener);
+  return () => window.removeEventListener(DELIVERY_EVENT, listener);
+}
+
+function deliveryCode(error: unknown): string {
+  if (!(error instanceof ApiError)) return "network_error";
+  const body = error.detail as { detail?: { code?: unknown } } | undefined;
+  return typeof body?.detail?.code === "string"
+    ? body.detail.code
+    : `http_${error.status}`;
+}
+
+function scheduleRetry(sessionId: string, attempts: number, error: unknown): void {
+  const backoff = Math.min(30, 2 ** Math.min(attempts, 5));
+  const retryAfter = error instanceof ApiError ? error.retryAfter ?? 0 : 0;
+  const delay = Math.max(retryAfter, backoff) * 1000 + Math.random() * 250;
+  const timer = window.setTimeout(() => {
+    retries.delete(sessionId);
+    void flushGazeQueue(sessionId);
+  }, delay);
+  retries.set(sessionId, { timer, at: Date.now() + delay });
+}
+
 async function currentGeneration(
   keepIds: readonly string[] = [],
 ): Promise<string | null> {
@@ -54,19 +102,42 @@ async function flushPass(
   await currentGeneration();
   const pending = await pendingGazeBatches(sessionId);
   for (const item of pending) {
+    const retry = retries.get(item.sessionId);
+    if (retry && retry.at > Date.now()) continue;
+    if (retry) {
+      window.clearTimeout(retry.timer);
+      retries.delete(item.sessionId);
+    }
+    const details = {
+      sessionId: item.sessionId,
+      batchId: item.batch.batchId,
+      presentationId: item.batch.presentationId,
+      samples: item.batch.samples.length,
+    };
+    let ack;
     try {
-      await postGazeBatch(item.sessionId, item.batch, keepalive);
-      await deleteGazeBatch(item.id);
+      ack = await postGazeBatch(item.sessionId, item.batch, keepalive);
     } catch (error) {
+      const status = error instanceof ApiError ? error.status : undefined;
+      const code = deliveryCode(error);
       if (error instanceof ApiError && isUnrecoverable(error)) {
-        // Batch ID/payload conflict hoặc layout không thuộc presentation:
-        // giữ queue sẽ lặp vô hạn; bỏ batch này.
         await deleteGazeBatch(item.id);
+        reportDelivery({ ...details, state: "rejected", status, code });
         continue;
       }
+      scheduleRetry(item.sessionId, item.attempts, error);
+      reportDelivery({ ...details, state: "retry", status, code });
       await updateGazeBatchAttempt(item.id, item.attempts + 1);
-      break;
+      continue;
     }
+    await deleteGazeBatch(item.id);
+    reportDelivery({
+      ...details,
+      state: ack.rejected > 0 ? "rejected" : "stored",
+      code: ack.rejected > 0 ? "partial_ack" : undefined,
+      stored: ack.stored,
+      duplicate: ack.duplicate,
+    });
   }
 }
 
@@ -78,9 +149,30 @@ export async function queueGazeBatch(
   // Persist trước khi gọi /health: lúc unload, request health có thể bị hủy
   // nhưng batch vẫn nằm trong IndexedDB cho lần flush sau.
   const id = gazeBatchQueueId(sessionId, batch.batchId);
-  await enqueueGazeBatch(sessionId, batch, generation ?? undefined);
-  const gen = await currentGeneration([id]);
-  if (gen) await updateGazeBatchGeneration(id, gen);
+  try {
+    const evicted = await enqueueGazeBatch(sessionId, batch, generation ?? undefined);
+    for (const item of evicted) {
+      reportDelivery({
+        sessionId: item.sessionId,
+        batchId: item.batch.batchId,
+        presentationId: item.batch.presentationId,
+        samples: item.batch.samples.length,
+        state: "rejected",
+        code: "queue_evicted",
+      });
+    }
+    const gen = await currentGeneration([id]);
+    if (gen) await updateGazeBatchGeneration(id, gen);
+  } catch {
+    reportDelivery({
+      sessionId,
+      batchId: batch.batchId,
+      presentationId: batch.presentationId,
+      samples: batch.samples.length,
+      state: "storage_error",
+      code: "indexed_db",
+    });
+  }
   void flushGazeQueue(sessionId, keepalive);
 }
 
@@ -99,7 +191,13 @@ export async function flushGazeQueue(
   try {
     let next: { sessionId?: string; keepalive: boolean } | undefined = request;
     while (next) {
-      await flushPass(next.sessionId, next.keepalive);
+      try {
+        await flushPass(next.sessionId, next.keepalive);
+      } catch {
+        if (next.sessionId) {
+          reportDelivery({ sessionId: next.sessionId, state: "storage_error", code: "indexed_db" });
+        }
+      }
       next = queuedFlushes.shift();
     }
   } finally {

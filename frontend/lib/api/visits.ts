@@ -65,10 +65,26 @@ export function fetchStudentVisits(
   });
 }
 
+export type CourseVisitStatus = "active" | "ended" | "expired";
+
+export type CourseVisitSort =
+  | "recent"
+  | "oldest"
+  | "gaze"
+  | "duration"
+  | "student";
+
 export interface CourseVisitsQuery {
   studentId?: string;
   from?: string;
   to?: string;
+  /** Tìm theo tên, mã sinh viên hoặc email. */
+  q?: string;
+  status?: CourseVisitStatus;
+  sort?: CourseVisitSort;
+  /** Chỉ ca có ít nhất một mẫu gaze. */
+  hasData?: boolean;
+  includeShort?: boolean;
   limit?: number;
 }
 
@@ -81,6 +97,11 @@ export function fetchCourseVisits(
       studentId: query.studentId,
       from: query.from,
       to: query.to,
+      q: query.q || undefined,
+      status: query.status,
+      sort: query.sort,
+      hasData: query.hasData === true ? true : undefined,
+      includeShort: query.includeShort === false ? false : undefined,
       limit: query.limit ?? 1000,
     },
   });

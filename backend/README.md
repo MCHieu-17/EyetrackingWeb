@@ -207,3 +207,54 @@ make test-fast
 ```
 
 Phạm vi hộp đen và nhóm `fast`/`smoke`: mục 2 `AGENTS.md`.
+
+## Đối chiếu một ca thiếu gaze hoặc layout
+
+Lấy `visitId` và khoảng giờ ca học trên đúng stack thu. So sánh lượt lỗi
+với lượt bình thường cùng buổi. Dùng truy vấn chỉ đọc sau khi đặt biến psql
+`visit_id` bằng UUID ca cần kiểm tra.
+
+```sql
+BEGIN READ ONLY;
+SET LOCAL statement_timeout = '10s';
+
+SELECT v.id AS presentation_id, v.started_at, v.ended_at, v.slide_id,
+       s.viewport_width_px, s.viewport_height_px, v.analysis_status,
+       l.layouts, g.raw_samples, g.ok_samples, g.no_face, g.offscreen,
+       g.recording_errors, g.samples_with_layout
+FROM learning_sessions s
+JOIN content_views v ON v.session_id = s.id
+CROSS JOIN LATERAL (
+  SELECT count(*) AS layouts FROM view_layouts WHERE content_view_id = v.id
+) l
+CROSS JOIN LATERAL (
+  SELECT count(*) AS raw_samples,
+         count(*) FILTER (WHERE g.status = 'ok') AS ok_samples,
+         count(*) FILTER (WHERE g.status = 'no_face') AS no_face,
+         count(*) FILTER (WHERE g.status = 'offscreen') AS offscreen,
+         count(*) FILTER (WHERE g.status = 'error') AS recording_errors,
+         count(vl.id) AS samples_with_layout
+  FROM gaze_samples g
+  LEFT JOIN view_layouts vl ON vl.id = g.layout_id AND vl.content_view_id = v.id
+  WHERE g.content_view_id = v.id
+) g
+WHERE s.course_visit_id = :'visit_id'::uuid
+ORDER BY v.started_at, v.sequence_no;
+
+ROLLBACK;
+```
+
+So sánh kết quả với `GET /teacher/visits/{visitId}/replay` và
+`GET /teacher/visits/{visitId}/samples?contentViewId=...` bằng quyền giáo viên
+sau TTL cache replay. API browser đi qua nginx với prefix `/api`. Nếu có
+mẫu nhưng replay thiếu layout, dùng tọa độ viewport thô để đối chiếu. Nếu cả
+DB và API đều có 0 dòng, lần theo kết nối WebSocket và ACK của batch.
+
+- `429` ở nginx kèm `limiting connections` hoặc `limiting requests` xác định
+  tầng proxy. Kiểm tra IP dùng chung và zone bị giới hạn, gồm `gaze_conn`.
+- `gaze_batch_invalid` trong log backend ghi request ID, trường lỗi và mã
+  validation. Ví dụ `uuid_parsing` ở `batchId` hoặc `layouts.*.id` chỉ ra
+  browser đã gửi ID sai. So sánh với thông tin batch trong Console reader.
+- Khi WebSocket mở được, dùng chênh lệch bộ đếm từ `/gaze/health` cùng CPU,
+  GPU và kết quả từng client. Phản hồi `overloaded` hoặc `stale` và frame
+  `superseded` làm giảm số mẫu ghi được. Bộ đếm mất khi tiến trình restart.

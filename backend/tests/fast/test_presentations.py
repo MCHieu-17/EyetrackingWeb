@@ -410,6 +410,28 @@ async def test_gaze_batch_inline_layout_validation(client):
     assert suspicious.status_code == 422, suspicious.text
     assert suspicious.json()["detail"]["code"] == "image_transform_mismatch"
 
+    # Lỗi xảy ra sau bước upsert layout vẫn phải rollback cả layout và mẫu.
+    layout_id = str(uuid.uuid4())
+    invalid_sample = await _batch(
+        client,
+        session_id,
+        presentation_id,
+        layoutId=layout_id,
+        layouts=[{
+            "id": layout_id,
+            "layoutNo": 1,
+            "imageTransform": DEFAULT_IMAGE_TRANSFORM,
+            "rects": [SLIDE_FRAME_RECT],
+        }],
+        samples=[{"sequence": 0, "eventTime": datetime.now(UTC).isoformat(), "status": "ok"}],
+    )
+    assert invalid_sample.status_code == 422, invalid_sample.text
+    assert await fetch_one("SELECT id FROM view_layouts WHERE id = :id", {"id": layout_id}) is None
+    assert await fetch_one(
+        "SELECT id FROM gaze_samples WHERE content_view_id = :id",
+        {"id": presentation_id},
+    ) is None
+
     foreign = await _batch(
         client,
         session_id,

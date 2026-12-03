@@ -8,14 +8,12 @@ import { colorFor } from "@/lib/aoi/colors";
 import { cn } from "@/lib/utils";
 import type { ReplaySample, ReplayView } from "@/lib/types/visualization";
 import {
-  fittedStageRect,
   isNoLabel,
   layoutForSample,
   NO_LABEL_SLIDE,
   rectToStage,
   sampleInStage,
   sampleStagePoint,
-  slideFrameToStage,
   slideRectToStage,
   stageAspect,
   stageRectStyle,
@@ -101,12 +99,9 @@ export const ReplayStage = memo(function ReplayStage({
   pinnedLabel: string | null;
 }) {
   const layout = layoutForSample(view, currentSample);
-  const aspect = stageAspect(view);
   const pdfUrl = resolveMediaUrl(view.pdfUrl);
   const pageKey = `${pdfUrl ?? ""}:${view.pageNumber ?? 1}`;
 
-  // Kích thước trang PDF đo được từ chính khung replay: dùng để dựng lại vùng
-  // ảnh khi layout đã ghi không đáng tin.
   const [pageSize, setPageSize] = useState<PageSize | null>(null);
   if (pageSize && pageSize.key !== pageKey) setPageSize(null);
   const handlePageSize = useCallback(
@@ -125,28 +120,23 @@ export const ReplayStage = memo(function ReplayStage({
   );
 
   const measuredRect = slideRectToStage(layout);
-  const frameRect = slideFrameToStage(layout);
   const layoutBroken =
-    Boolean(layout) && (!measuredRect || Boolean(layout?.layoutSuspicious));
-  // Khung dựng PDF khi slide_rect không dùng được: khung slide đã đo, không có
-  // thì dùng toàn stage.
-  const brokenFrame = layoutBroken ? (frameRect ?? FULL_STAGE) : null;
-  // Layout bị cờ thì bỏ hẳn slide_rect đã lưu (300×150) và dựng lại theo khung
-  // + kích thước trang, để PDF không hiện bé tí.
-  const rebuiltRect =
-    brokenFrame && pageSize
-      ? fittedStageRect(brokenFrame, pageSize.width, pageSize.height)
-      : null;
-  const imageRect = layoutBroken ? rebuiltRect : measuredRect;
-  const pdfRect =
-    imageRect ??
-    brokenFrame ??
-    (!layout && pdfUrl ? FULL_STAGE : null);
-  const slideRect = imageRect;
-
-  const activeLabel = pinnedLabel ?? currentSample?.aoiLabel ?? null;
+    Boolean(layout) &&
+    (Boolean(layout?.layoutSuspicious) || Boolean(pdfUrl && !measuredRect));
+  const viewportReplay = Boolean(layout && !layoutBroken);
+  const pdfPreview = !viewportReplay && Boolean(pdfUrl);
+  const aspect = pdfPreview
+    ? pageSize?.key === pageKey
+      ? pageSize.width / pageSize.height
+      : 16 / 9
+    : stageAspect(view);
+  const slideRect = viewportReplay ? measuredRect : null;
+  const pdfRect = pdfPreview ? FULL_STAGE : slideRect;
+  const activeLabel = viewportReplay
+    ? (pinnedLabel ?? currentSample?.aoiLabel ?? null)
+    : null;
   const point = sampleStagePoint(currentSample);
-  const showPoint = sampleInStage(point);
+  const showPoint = viewportReplay && sampleInStage(point);
   const activeIsNoLabel = isNoLabel(activeLabel);
 
   const sampleIndexById = useMemo(() => {
@@ -157,19 +147,20 @@ export const ReplayStage = memo(function ReplayStage({
   const sampleIndex = currentSample
     ? (sampleIndexById.get(currentSample.id) ?? -1)
     : -1;
-  const trail = useMemo(() => {
-    if (!showTrail || sampleIndex < 0) return [];
-    return samples
-      .slice(Math.max(0, sampleIndex - 24), sampleIndex)
-      .map((sample) => ({ sample, point: sampleStagePoint(sample) }))
-      .filter((item) => sampleInStage(item.point));
-  }, [sampleIndex, samples, showTrail]);
+  const trail = viewportReplay && showTrail && sampleIndex >= 0
+    ? samples
+        .slice(Math.max(0, sampleIndex - 24), sampleIndex)
+        .filter((sample) => layoutForSample(view, sample)?.id === layout?.id)
+        .map((sample) => ({ sample, point: sampleStagePoint(sample) }))
+        .filter((item) => sampleInStage(item.point))
+    : [];
 
   return (
     <div className="space-y-2">
       <div
-        className="relative w-full overflow-hidden rounded-[20px] border border-border bg-muted shadow-inner"
-        style={{ aspectRatio: `${aspect}` }}
+        className="relative mx-auto overflow-hidden rounded-[20px] border border-border bg-muted shadow-inner"
+        style={{ aspectRatio: aspect, width: `min(100%, ${60 * aspect}dvh)` }}
+        data-pdf-preview={pdfPreview || undefined}
         aria-label={`Màn hình ghi nhận của ${view.lessonTitle}, ${
           view.slideTitle || "bài tập"
         }`}
@@ -201,7 +192,7 @@ export const ReplayStage = memo(function ReplayStage({
               </div>
             )}
           </div>
-        ) : (
+        ) : !viewportReplay ? (
           <div className="absolute inset-0 flex items-center justify-center p-6 text-center">
             <div className="max-w-sm rounded-[16px] border border-dashed border-border bg-card/80 px-5 py-4">
               <Icon
@@ -212,14 +203,13 @@ export const ReplayStage = memo(function ReplayStage({
                 Thiếu layout của lượt xem
               </p>
               <p className="mt-1 text-xs text-muted-foreground">
-                Không thể dựng lại vị trí slide và vùng giao diện. Dữ liệu gaze
-                thô vẫn được giữ nguyên.
+                Vị trí slide và vùng giao diện không có trong bản ghi.
               </p>
             </div>
           </div>
-        )}
+        ) : null}
 
-        {layout &&
+        {viewportReplay && layout &&
           view.slideAois
             .filter((aoi) => !aoi.isContainer)
             .map((aoi) =>
@@ -256,7 +246,7 @@ export const ReplayStage = memo(function ReplayStage({
               }),
             )}
 
-        {layout &&
+        {viewportReplay && layout &&
           layout.uiRegions.map((region) =>
             region.rects.map((rect, index) => {
               const active = region.name === activeLabel;
@@ -314,18 +304,16 @@ export const ReplayStage = memo(function ReplayStage({
           </div>
         )}
 
-        {layout?.layoutSuspicious && (
+        {layoutBroken && (
           <div className="absolute bottom-3 left-3 z-40 max-w-[calc(100%-24px)] rounded-[12px] border border-[#e3c6ba] bg-[#fdf6f2]/95 px-3 py-2 text-[11px] text-[#7a3b2b] shadow-sm">
             <p className="font-semibold">Layout ghi không hợp lệ</p>
             <p className="mt-0.5 text-[#7a3b2b]/75">
-              Vị trí slide đã lưu lệch khỏi khung đã đo, nên PDF được dựng lại
-              theo khung. Bấm &quot;Phân tích lại&quot; sau khi sửa dữ liệu để
-              cập nhật nhãn AOI.
+              Đang xem trang PDF. Vị trí slide và AOI cần layout hợp lệ.
             </p>
           </div>
         )}
 
-        {layout && !layout.hasUiSnapshot && (
+        {viewportReplay && layout && !layout.hasUiSnapshot && (
           <div className="absolute bottom-3 right-3 z-40 max-w-[min(320px,calc(100%-24px))] rounded-[12px] border border-border bg-card/95 px-3 py-2 text-[11px] text-muted-foreground shadow-sm">
             <p className="font-semibold text-foreground/75">
               Không có snapshot vùng giao diện
@@ -341,8 +329,7 @@ export const ReplayStage = memo(function ReplayStage({
           <div className="absolute bottom-3 left-3 z-40 max-w-[calc(100%-24px)] rounded-[12px] border border-[#e3c6ba] bg-[#fdf6f2]/95 px-3 py-2 text-[11px] text-[#7a3b2b] shadow-sm">
             <p className="font-semibold">Thiếu layout</p>
             <p className="mt-0.5 text-[#7a3b2b]/75">
-              Đang hiển thị PDF toàn khung; không thể kiểm tra vị trí slide và
-              vùng giao diện.
+              Đang xem trang PDF. Vị trí slide và vùng giao diện cần layout đã ghi.
             </p>
           </div>
         )}
@@ -356,41 +343,35 @@ export const ReplayStage = memo(function ReplayStage({
                 : "Lỗi ghi nhận"}
           </div>
         )}
-        {currentSample?.status === "ok" && point && !showPoint && (
+        {viewportReplay && currentSample?.status === "ok" && point && !showPoint && (
           <div className="absolute right-3 top-3 z-40 rounded-full bg-black/65 px-3 py-1.5 text-[11px] font-semibold text-white shadow-sm">
             Điểm nhìn ngoài khung hình đã ghi
           </div>
         )}
-        {currentSample?.status === "ok" && !point && (
+        {viewportReplay && currentSample?.status === "ok" && !point && (
           <div className="absolute right-3 top-3 z-40 rounded-full bg-black/65 px-3 py-1.5 text-[11px] font-semibold text-white shadow-sm">
             Mẫu thiếu toạ độ
           </div>
         )}
       </div>
 
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
-        <span className="inline-flex items-center gap-1.5">
-          <span className="size-2 rounded-full bg-primary" />
-          Vùng slide
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="size-2 rounded-full bg-warning" />
-          Vùng giao diện
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="size-2 rounded-full bg-destructive" />
-          Chưa đánh dấu
-        </span>
-        {layout && (
+      {viewportReplay && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="size-2 rounded-full bg-primary" />
+            Vùng slide
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="size-2 rounded-full bg-warning" />
+            Vùng giao diện
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="size-2 rounded-full bg-destructive" />
+            Chưa đánh dấu
+          </span>
           <span className="ml-auto">Hệ toạ độ viewport hiện tại</span>
-        )}
-        {!currentSample && samples.length > 0 && (
-          <span className="ml-auto">Đang tải mẫu...</span>
-        )}
-        {samples.length === 0 && (
-          <span className="ml-auto">Chưa có mẫu gaze cho lượt xem này</span>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 });

@@ -10,7 +10,9 @@
   - Track/nền thanh: `bg-chart-track` / `var(--chart-track)`; lưới SVG `stroke="var(--chart-grid)"`.
   - Đường/vùng xu hướng: `var(--chart-1)` (đường 2px), vùng `color-mix(in oklab, var(--chart-1) 18%, transparent)`.
   - Chữ nhãn/giá trị dùng `text-muted-foreground`/`text-foreground`, KHÔNG dùng màu series.
-- `heatmap-card.tsx`: ô lưới `rgba(180, 83, 9, alpha)` → `rgb(var(--heatmap) / alpha)`; legend gradient `from-heatmap-low to-heatmap-high`. Giữ aria-label "Lưới heatmap 24x24".
+- `heatmap-card.tsx`: canvas heatmap dạng quầng (nội suy + làm mượt từ lưới
+  24×24 của backend), ramp 5 mốc `--heatmap-ramp-1..5`; legend gradient cùng
+  thang màu. Giữ aria-label "Bản đồ nhiệt độ gaze".
 - `summary-helpers.ts`: màu "không nhãn" `#a34a32` → `var(--chart-8)`, "khác" `#9ca3af` → `var(--muted-foreground)` (chuỗi CSS var dùng được trong style inline).
 - `lib/aoi/colors.ts`: thay 9 màu bằng 8 màu categorical light (#257de0,#f47230,#00b894,#f2a600,#ee7fac,#008a17,#6a4ce2,#ec4647) + `#0e7490`; **giữ đúng 9 phần tử**, giữ hàm `colorFor`.
 - Replay sidebar/player/controls/timeline: token; pill trạng thái success/warning/destructive.

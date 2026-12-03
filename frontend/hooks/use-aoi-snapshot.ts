@@ -9,6 +9,7 @@ import {
 import { rememberLayout } from "@/lib/aoi/layout-registry";
 import { aoiRectsKey, measureAoiRects } from "@/lib/aoi/measure";
 import { aoiSnapshotCacheKey } from "@/lib/aoi/snapshot-key";
+import { newGazeUuid } from "@/lib/gaze/uuid";
 
 export interface AoiSnapshotState {
   snapshotId: string | null;
@@ -40,10 +41,7 @@ const EMPTY_STATE: InternalAoiSnapshotState = {
 const SLIDE_SELECTOR = '[data-aoi="slide"]';
 const CHAT_SELECTOR = '[data-aoi="chatbot"]';
 
-/** Chờ PDF báo kích thước trang tối đa 5s rồi fallback về khung slide. */
-const IMAGE_WAIT_MAX_MS = 5000;
-const IMAGE_RETRY_MIN_MS = 120;
-const IMAGE_RETRY_MAX_MS = 800;
+const IMAGE_RETRY_MS = 400;
 /** Đo lại sau khi DOM ngừng thay đổi (chat stream, transition, animation). */
 const MUTATION_QUIET_MS = 250;
 const RESIZE_QUIET_MS = 200;
@@ -51,6 +49,8 @@ const RESIZE_QUIET_MS = 200;
 const SETTLE_MS = 140;
 /** Vùng ảnh nhỏ hơn ngưỡng này (px) coi như PDF chưa vẽ. */
 const MIN_IMAGE_PX = 32;
+// Cùng dung sai viewport của ImageTransformIn ở backend.
+const VIEWPORT_TOLERANCE = 0.02;
 
 function pageSizeOf(element: HTMLElement | null): { width: number; height: number } | null {
   const width = Number(element?.dataset.pdfWidth);
@@ -72,8 +72,10 @@ function isPlausible(image: ImageTransform, vw: number, vh: number): boolean {
   return (
     image.width * vw >= MIN_IMAGE_PX &&
     image.height * vh >= MIN_IMAGE_PX &&
-    image.width <= 1.05 &&
-    image.height <= 1.05
+    image.left >= -VIEWPORT_TOLERANCE &&
+    image.top >= -VIEWPORT_TOLERANCE &&
+    image.left + image.width <= 1 + VIEWPORT_TOLERANCE &&
+    image.top + image.height <= 1 + VIEWPORT_TOLERANCE
   );
 }
 
@@ -113,17 +115,6 @@ function paintedImageTransform(): ImageTransform | null {
     }
   }
   return null;
-}
-
-/** Fallback cuối khi PDF không bao giờ báo kích thước: dùng khung slide. */
-function slideFrameTransform(): ImageTransform | null {
-  const slide = document.querySelector<HTMLElement>(SLIDE_SELECTOR);
-  const vw = window.innerWidth;
-  const vh = window.innerHeight;
-  if (!slide || !(vw > 0) || !(vh > 0)) return null;
-  const rect = slide.getBoundingClientRect();
-  if (rect.width <= 0 || rect.height <= 0) return null;
-  return normalisedRect(rect, vw, vh);
 }
 
 function imageKeyOf(image: ImageTransform | null): string {
@@ -229,8 +220,7 @@ export function useAoiSnapshot({
     let disposed = false;
     let timer = 0;
     let pendingKey = "";
-    let imageWaitStart = 0;
-    let imageAttempts = 0;
+    let waitingForImage = false;
 
     const commit = (
       rects: AoiRect[],
@@ -239,9 +229,7 @@ export function useAoiSnapshot({
     ) => {
       const layoutNo = nextLayoutNoRef.current;
       nextLayoutNoRef.current = layoutNo + 1;
-      const layoutId =
-        globalThis.crypto?.randomUUID?.() ??
-        `layout-${Date.now().toString(36)}-${layoutNo}`;
+      const layoutId = newGazeUuid();
       rememberLayout({
         id: layoutId,
         layoutNo,
@@ -271,27 +259,17 @@ export function useAoiSnapshot({
     const evaluate = () => {
       if (disposed) return;
       const rects = measureAoiRects();
-      let image = paintedImageTransform();
-
+      const image = requireImageTransform ? paintedImageTransform() : null;
       if (requireImageTransform && !image) {
-        if (imageWaitStart === 0) imageWaitStart = performance.now();
-        if (performance.now() - imageWaitStart < IMAGE_WAIT_MAX_MS) {
-          imageAttempts += 1;
-          schedule(
-            Math.min(
-              IMAGE_RETRY_MAX_MS,
-              IMAGE_RETRY_MIN_MS * 2 ** Math.min(imageAttempts - 1, 3),
-            ),
-          );
-          return;
+        if (!waitingForImage) {
+          waitingForImage = true;
+          onBeforeRef.current?.();
+          const waiting = { ...EMPTY_STATE, presentationId };
+          onCommitRef.current?.(waiting);
+          setState({ ...waiting, sessionId });
         }
-        // PDF hỏng/không báo kích thước: dùng khung slide thay vì bỏ trắng
-        // `slide_rect` (worker sẽ không map được gaze vào slide).
-        image = slideFrameTransform();
-        if (!image) {
-          schedule(IMAGE_RETRY_MAX_MS);
-          return;
-        }
+        schedule(IMAGE_RETRY_MS);
+        return;
       }
 
       const key = aoiSnapshotCacheKey({
@@ -307,6 +285,15 @@ export function useAoiSnapshot({
       const committed = committedRef.current;
       if (committed && committed.presentationId === presentationId) {
         if (committed.key === key) {
+          if (waitingForImage) {
+            waitingForImage = false;
+            onCommitRef.current?.({
+              presentationId,
+              ready: true,
+              snapshotId: committed.layoutId,
+              layoutGeneration: committed.layoutNo,
+            });
+          }
           setState((prev) =>
             prev.presentationId === presentationId &&
             prev.sessionId === sessionId &&
@@ -324,6 +311,7 @@ export function useAoiSnapshot({
           return;
         }
         if (key === pendingKey) {
+          waitingForImage = false;
           commit(rects, image, key);
           return;
         }
@@ -333,6 +321,7 @@ export function useAoiSnapshot({
         return;
       }
 
+      waitingForImage = false;
       // Layout đầu tiên của presentation: cấp ngay để không mất frame.
       commit(rects, image, key);
       pendingKey = "";
@@ -364,6 +353,7 @@ export function useAoiSnapshot({
         "data-aoi",
         "data-pdf-width",
         "data-pdf-height",
+        "data-pdf-painted",
       ],
     });
 

@@ -103,8 +103,7 @@ export async function enqueueGazeBatch(
   sessionId: string,
   batch: GazeBatchInput,
   generation?: string,
-): Promise<void> {
-  if (typeof indexedDB === "undefined") return;
+): Promise<QueuedGazeBatch[]> {
   const db = await openDb();
   const tx = db.transaction(STORE, "readwrite");
   const store = tx.objectStore(STORE);
@@ -119,7 +118,7 @@ export async function enqueueGazeBatch(
   store.put(item);
   await txDone(tx);
   db.close();
-  await maybePruneQueue();
+  return maybePruneQueue();
 }
 
 async function clearGazeQueue(
@@ -233,14 +232,14 @@ let enqueuesSincePrune = 0;
  * thể enqueue mỗi ~1,5 giây). Vẫn đảm bảo batch quá hạn/ quá dung lượng được
  * dọn sớm sau tối đa 30 giây hoặc 20 lần enqueue.
  */
-async function maybePruneQueue(): Promise<void> {
+async function maybePruneQueue(): Promise<QueuedGazeBatch[]> {
   enqueuesSincePrune += 1;
   const now = Date.now();
   if (
     enqueuesSincePrune < PRUNE_EVERY_ENQUEUES &&
     now - lastPruneAt < PRUNE_INTERVAL_MS
   ) {
-    return;
+    return [];
   }
   lastPruneAt = now;
   enqueuesSincePrune = 0;
@@ -249,4 +248,5 @@ async function maybePruneQueue(): Promise<void> {
   for (const item of evicted) {
     await deleteGazeBatch(item.id);
   }
+  return evicted;
 }
