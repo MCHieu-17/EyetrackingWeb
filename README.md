@@ -36,7 +36,7 @@ embedding-worker → background_jobs(index_slides)
 |---|---|
 | `frontend/` | Next.js App Router: giao diện học viên, giáo viên, admin |
 | `backend/` | FastAPI API, worker phân tích, content-worker, embedding-worker |
-| `services/gaze/` | FaceLandmarker ONNX + UniGaze ONNX + WebSocket calibration (mặc định cần GPU); báo cáo nghiên cứu ở [`docs/gaze/`](docs/gaze/README.md) |
+| `services/gaze/` | FaceLandmarker ONNX + UniGaze ONNX + WebSocket calibration (mặc định cần GPU); báo cáo nghiên cứu: `docs/gaze/` (local-only) |
 | `services/chatbot/` | RAG: ingest slide, hybrid retrieval, gọi LLM/VLM qua endpoint OpenAI-compatible |
 | `db/` | Baseline PostgreSQL generation 13, 24 bảng lõi |
 | `nginx/` | Reverse proxy local |
@@ -531,7 +531,7 @@ Nên dừng backend và worker trước khi restore để tránh connection đan
 docker compose stop backend worker content-worker
 ```
 
-Chi tiết xem [`docs/OPERATIONS.md`](docs/OPERATIONS.md).
+Chi tiết xem [`scripts/README.md`](scripts/README.md) — backup, retention, migration.
 
 ## 7. Cấu hình thường gặp
 
@@ -720,7 +720,7 @@ docker compose logs --tail=200
 
 - [`README.md`](README.md) — tổng quan dự án, kiến trúc, lệnh thường dùng
 - [`AGENTS.md`](AGENTS.md) — quy tắc phát triển, mô hình dữ liệu, từ điển bảng/ERD
-- [`docs/OPERATIONS.md`](docs/OPERATIONS.md) — backup, restore, bảo trì, logging
+- [`scripts/README.md`](scripts/README.md) — backup, retention, migration, vận hành local
 - [`backend/README.md`](backend/README.md) — API, worker, luồng backend
 - [`frontend/README.md`](frontend/README.md) — cấu trúc frontend, route, gaze flow
 - [`services/gaze/README.md`](services/gaze/README.md) — calibration, WebSocket, model

@@ -314,7 +314,8 @@ Landmarker ONNX dùng chung `DEVICE` (CUDA EP khi `cuda`, CPU EP khi `cpu`) và 
 ## Đổi pipeline và calibration cũ
 
 Pipeline hiện tại (FaceLandmarker 478 điểm + tiền xử lý/denormalize theo nghiên cứu
-gốc, mô tả ở `docs/gaze/architecture.md`) sinh `(pitch, yaw)` ở hệ quy chiếu khác pipeline
+gốc, mô tả trong `docs/gaze/architecture.md`, tài liệu local không track) sinh
+`(pitch, yaw)` ở hệ quy chiếu khác pipeline
 cũ (BlazeFace + torch). Migration `007_reset_gaze_calibrations.sql` xoá mọi calibration
 đã lưu và `MAPPING_MODEL_VERSION` là `ubj-linreg-v3-*`: học viên phải calibration lại.
 Rollback = dùng lại tag image cũ (`pre-onnx`) **và** không có đường quay lại calibration
