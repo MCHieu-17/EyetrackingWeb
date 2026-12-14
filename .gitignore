@@ -83,12 +83,7 @@ frontend/next-env.d.ts
 # Misc
 *.pem
 
-# Symlink tiện dụng local, không commit lên Git/Portainer
-/benchmarks/baseline/latest
-
-
-# AGENTS.md
-# DB.md
-# cv/
-# docs/
-docs/ui-redesign/logs/
+# Thư mục chỉ dùng local: nghiên cứu (docs/) và đo hiệu năng (benchmarks/).
+# Không commit; nội dung cũ vẫn truy được qua git history/tag.
+/docs/
+/benchmarks/
