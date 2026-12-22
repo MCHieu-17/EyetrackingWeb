@@ -119,6 +119,10 @@ Quy ước:
    viewport hiện tại khi resize/move cửa sổ. Mở/đóng chat đổi `layoutKey` và
    mutation bên trong `[data-aoi="chatbot"]` bị bỏ qua để chat stream theo từng
    token không sinh layout rác; skeleton chat phải giữ `data-aoi="chatbot"`.
+9. Khi WebSocket gaze trả `no_face` liên tục 3 giây, banner cảnh báo nổi dưới
+   tiêu đề bài học hoặc quiz. Banner tự ẩn khi nhận diện lại, tab bị ẩn, kết
+   nối dừng hoặc quá 2,5 giây chưa có kết quả nhận diện mới. Banner hoạt động
+   cả khi ẩn xem trước camera và người học vẫn thao tác được.
 
 Bất biến:
 

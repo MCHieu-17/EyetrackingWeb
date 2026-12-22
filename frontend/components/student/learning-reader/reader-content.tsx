@@ -745,7 +745,7 @@ export function ReaderContent({ courseId }: { courseId: string }) {
     trackingAllowed && !displayBlocked && !finishing && aoiSnapshot.ready,
   );
   const { notice: qualityNotice, onSent, onResult } = quality;
-  const { source: gazeSource, stream: gazeStream } = useGazeTracker({
+  const { source: gazeSource, stream: gazeStream, faceMissing } = useGazeTracker({
     courseId,
     // Bài giảng: cần có slide. Bài tập: không có slide nhưng vẫn thu gaze.
     enabled: Boolean(
@@ -964,6 +964,7 @@ export function ReaderContent({ courseId }: { courseId: string }) {
       onNextSlide={goToNextSlide}
       onCitationNavigate={handleCitationNavigate}
       gazeSource={gazeSource}
+      faceMissing={faceMissing}
       finishVisit={courseVisitId ? finishVisit : undefined}
       finishing={finishing}
       finishError={finishError ?? visitError}

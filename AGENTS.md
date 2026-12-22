@@ -40,6 +40,8 @@ là local-only (gitignore, không có trên GitHub).
 - `slide_rect` là vùng PDF đã vẽ (canvas `data-pdf-painted="1"`); sai ⇒ `422
   image_transform_mismatch`, cùng `layoutNo` khác hình học ⇒ `409 layout_conflict`.
 - Reader cấp layout (UUID + `layout_no`), backend upsert cùng transaction với batch.
+- Banner khuôn mặt dùng tín hiệu WebSocket `no_face` liên tục 3 giây, độc lập
+  presentation/layout; đặt ngoài luồng bố cục để hiện/ẩn không dịch PDF hay quiz.
 - Heatmap/summary chỉ tin view `ready` + `gaze-metrics-v8` + grid 24×24; sai ⇒ stale.
   Sửa/xoá AOI/layout ⇒ enqueue `analyze_lesson`, không xoá gaze thô.
 - Replay đếm mẫu thô độc lập layout; thiếu layout thì PDF theo tỷ lệ trang, toạ độ thô

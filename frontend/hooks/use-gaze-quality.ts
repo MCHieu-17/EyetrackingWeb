@@ -11,7 +11,7 @@ export function useGazeQuality(
 ) {
   const stats = useRef({
     sent: 0, received: 0, dropped: 0, noFace: 0, accepted: 0, acknowledged: 0,
-    lastResult: 0, lastAck: 0, noFaceSince: 0,
+    lastResult: 0, lastAck: 0,
   });
   const [warning, setWarning] = useState<{ id: string; text: string } | null>(null);
 
@@ -19,13 +19,12 @@ export function useGazeQuality(
     if (!presentationId || !enabled) return;
     const current = {
       sent: 0, received: 0, dropped: 0, noFace: 0, accepted: 0, acknowledged: 0,
-      lastResult: performance.now(), lastAck: performance.now(), noFaceSince: 0,
+      lastResult: performance.now(), lastAck: performance.now(),
     };
     stats.current = current;
 
     const resetTimers = () => {
       current.lastResult = current.lastAck = performance.now();
-      current.noFaceSince = 0;
       setWarning(null);
     };
     const unsubscribe = onGazeDelivery((event) => {
@@ -42,11 +41,9 @@ export function useGazeQuality(
       const text = (
         now - current.lastResult >= 5_000
           ? "Chưa nhận được kết quả điểm nhìn. Hãy kiểm tra camera và kết nối."
-          : current.noFaceSince && now - current.noFaceSince >= 5_000
-            ? "Camera chưa nhận diện được khuôn mặt. Hãy nhìn vào màn hình và kiểm tra ánh sáng."
-            : now - current.lastAck >= 10_000
-              ? "Máy chủ chưa xác nhận dữ liệu điểm nhìn. Hãy báo người phụ trách buổi thu."
-              : null
+          : now - current.lastAck >= 10_000
+            ? "Máy chủ chưa xác nhận dữ liệu điểm nhìn. Hãy báo người phụ trách buổi thu."
+            : null
       );
       setWarning(text ? { id: presentationId, text } : null);
     }, 1_000);
@@ -78,12 +75,7 @@ export function useGazeQuality(
     }
     current.accepted += 1;
     current.lastResult = performance.now();
-    if (frame.status === "no_face") {
-      current.noFace += 1;
-      current.noFaceSince ||= current.lastResult;
-    } else {
-      current.noFaceSince = 0;
-    }
+    if (frame.status === "no_face") current.noFace += 1;
   }, [enabled, presentationId]);
 
   return { notice: enabled && warning?.id === presentationId ? warning.text : null, onSent, onResult };

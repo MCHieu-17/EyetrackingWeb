@@ -45,11 +45,14 @@ interface UseGazeTrackerOptions {
 interface GazeTrackerState {
   stream: MediaStream | null;
   source: GazeSource;
+  faceMissing: boolean;
 }
 
 const DEFAULT_FPS = 15;
 
 const MAX_BUFFERED_BYTES = 1024 * 1024;
+const NO_FACE_WARNING_MS = 3_000;
+const FACE_RESULT_TIMEOUT_MS = 2_500;
 
 /** Khoảng cách giữa 2 frame (ms). Clamp 1..60 để tránh chia 0 / giá trị lạ. */
 function frameIntervalMs(fps: number): number {
@@ -102,6 +105,7 @@ export function useGazeTracker({
 }: UseGazeTrackerOptions): GazeTrackerState {
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [source, setSource] = useState<GazeSource>("off");
+  const [faceMissing, setFaceMissing] = useState(false);
 
   const onPointRef = useRef(onPoint);
   const onFrameRef = useRef(onFrame);
@@ -238,10 +242,56 @@ export function useGazeTracker({
         activeWs = ws;
         let settled = false;
         let sendTimer = 0;
+        let noFaceSince: number | null = null;
+        let lastNoFaceAt = 0;
+        let faceTimer = 0;
+        let faceWarningVisible = false;
+        let visibilityChangedAt = 0;
+
+        const resetFaceWarning = () => {
+          if (noFaceSince === null) return;
+          noFaceSince = null;
+          window.clearTimeout(faceTimer);
+          if (faceWarningVisible) {
+            faceWarningVisible = false;
+            setFaceMissing(false);
+          }
+        };
+
+        const onVisibilityChange = () => {
+          visibilityChangedAt = performance.now();
+          resetFaceWarning();
+        };
+
+        const updateFaceWarning = (frame: GazeFrameResult) => {
+          if (document.hidden || (
+            frame.captureMonotonicNs !== null &&
+            frame.captureMonotonicNs / 1e6 < visibilityChangedAt
+          )) return;
+          if (frame.status === "ok") {
+            resetFaceWarning();
+            return;
+          }
+          if (frame.status !== "no_face") return;
+
+          const now = performance.now();
+          if (now - lastNoFaceAt >= FACE_RESULT_TIMEOUT_MS) resetFaceWarning();
+          noFaceSince ??= now;
+          lastNoFaceAt = now;
+          if (!faceWarningVisible && now - noFaceSince >= NO_FACE_WARNING_MS) {
+            faceWarningVisible = true;
+            setFaceMissing(true);
+          }
+          window.clearTimeout(faceTimer);
+          faceTimer = window.setTimeout(resetFaceWarning, FACE_RESULT_TIMEOUT_MS);
+        };
+        document.addEventListener("visibilitychange", onVisibilityChange);
 
         const finish = (result: "retry" | "abort") => {
           if (settled) return;
           settled = true;
+          document.removeEventListener("visibilitychange", onVisibilityChange);
+          resetFaceWarning();
           if (sendTimer) {
             window.clearTimeout(sendTimer);
             sendTimer = 0;
@@ -356,6 +406,8 @@ export function useGazeTracker({
             new Date().toISOString(),
           );
           if (!frame) return;
+          // Camera feedback follows the socket across slides, even while AOI is pending.
+          updateFaceWarning(frame);
 
           // Server gợi ý giảm FPS khi quá tải; giữ 10s rồi tự hồi phục.
           if (frame.suggestedFps !== null) {
@@ -519,5 +571,5 @@ export function useGazeTracker({
     return cleanup;
   }, [enabled, calibrated, allowSimulation, courseId]);
 
-  return { stream, source };
+  return { stream, source, faceMissing: enabled && calibrated && source === "real" && faceMissing };
 }

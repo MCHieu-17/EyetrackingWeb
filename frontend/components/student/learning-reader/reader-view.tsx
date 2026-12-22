@@ -44,6 +44,7 @@ export interface ReaderViewProps {
   onNextSlide: () => void;
   onCitationNavigate: (citation: ChatCitation) => boolean;
   gazeSource: GazeSource;
+  faceMissing: boolean;
   gazeNotice: string | null;
   finishVisit?: () => void;
   finishing: boolean;
@@ -91,6 +92,7 @@ export function ReaderView({
   onNextSlide,
   onCitationNavigate,
   gazeSource,
+  faceMissing,
   gazeNotice,
   finishVisit,
   finishing,
@@ -146,6 +148,7 @@ export function ReaderView({
             activeLessonId={activeLessonId}
             calibrationRequired={calibrationRequired}
             gazeSource={gazeSource}
+            faceMissing={faceMissing}
             gazeNotice={finishError ?? gazeNotice}
             hasContent={slides.length > 0 || activeIsQuiz}
           />
