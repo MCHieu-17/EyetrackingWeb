@@ -18,6 +18,8 @@ export function ReaderTopbar({
   gazeSource,
   calibrationRequired,
   onOpenMobileOutline,
+  finishVisit,
+  finishing,
 }: {
   preview: boolean;
   chatOpen: boolean;
@@ -28,6 +30,8 @@ export function ReaderTopbar({
   onToggleChat: () => void;
   gazeSource: "real" | "off" | "simulated" | null;
   calibrationRequired: boolean;
+  finishVisit?: () => void;
+  finishing?: boolean;
   onOpenMobileOutline: () => void;
 }) {
   const gazeStatus = getGazeStatus(gazeSource, calibrationRequired);
@@ -53,6 +57,11 @@ export function ReaderTopbar({
       )}
 
       <div className="ml-auto flex items-center gap-2">
+        {finishVisit && (
+          <Button variant="outline" size="sm" onClick={finishVisit} disabled={finishing}>
+            {finishing ? "Đang kết thúc…" : "Kết thúc ca học"}
+          </Button>
+        )}
         {!chatHidden && (
           <Button
             ref={chatButtonRef}

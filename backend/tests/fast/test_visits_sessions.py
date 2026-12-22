@@ -333,3 +333,31 @@ async def test_session_contents_and_end_session(client, client_factory):
     )
     assert again.status_code == 409
     assert again.json()["detail"]["code"] == "session_closed"
+
+
+async def test_stale_visit_cannot_be_revived(client):
+    _, ids, lesson_id = await _student_course(client, email="visit-stale@example.com")
+    body = {"enrollmentId": ids["enrollment_id"], "visitKey": "stale-tab"}
+    created = (await client.post("/api/course-visits", json=body)).json()
+    await execute(
+        "UPDATE course_visits SET started_at=now()-interval '20 days', "
+        "last_seen_at=now()-interval '20 days'+interval '3 minutes' WHERE id=:id",
+        {"id": created["id"]},
+    )
+    response = await client.get(
+        "/api/course-visits/active", params={"enrollmentId": ids["enrollment_id"]},
+    )
+    assert response.json() is None
+    response = await client.post("/api/learning-sessions", json={
+        **SESSION_BODY, "enrollmentId": ids["enrollment_id"],
+        "lessonId": lesson_id, "courseVisitId": created["id"],
+    })
+    assert response.status_code == 409
+    response = await client.post(f"/api/course-visits/{created['id']}/heartbeat")
+    assert response.status_code == 409
+    stale = (await client.post("/api/course-visits", json=body)).json()
+    assert stale["status"] == "expired"
+    assert stale["endedAt"] == stale["lastSeenAt"]
+    new = (await client.post("/api/course-visits", json={**body, "visitKey": "new-tab"})).json()
+    assert new["status"] == "active"
+    assert new["id"] != stale["id"]

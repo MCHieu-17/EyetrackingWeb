@@ -7,6 +7,8 @@ import {
   heartbeatCourseVisit,
 } from "@/lib/api/visits";
 
+import { ApiError } from "@/lib/api/client";
+
 const VISIT_KEY_PREFIX = "course_visit_key:";
 const HEARTBEAT_MS = 60_000;
 const END_GRACE_MS = 1_500;
@@ -39,6 +41,8 @@ export interface CourseVisitState {
   visitId: string | null;
   ready: boolean;
   error: string | null;
+  renew: () => void;
+  end: (id: string) => Promise<void>;
 }
 
 /**
@@ -55,6 +59,19 @@ export function useCourseVisit({
   const [visitId, setVisitId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const visitIdRef = useRef<string | null>(null);
+  const [revision, setRevision] = useState(0);
+  const renew = useCallback(() => {
+    visitIdRef.current = null;
+    setVisitId(null);
+    setRevision((value) => value + 1);
+  }, []);
+  const end = useCallback(async (id: string) => {
+    await endCourseVisit(id);
+    if (visitIdRef.current === id) {
+      visitIdRef.current = null;
+      setVisitId(null);
+    }
+  }, []);
 
   const clearPendingEnd = useCallback((id: string) => {
     const timer = pendingEnds.get(id);
@@ -98,20 +115,36 @@ export function useCourseVisit({
       }
     });
 
-    const heartbeat = window.setInterval(() => {
+    let checking = false;
+    const checkHeartbeat = async () => {
       const id = visitIdRef.current;
-      if (!id || document.visibilityState !== "visible") return;
-      void heartbeatCourseVisit(id).catch(() => {});
-    }, HEARTBEAT_MS);
+      if (checking || !id || document.visibilityState !== "visible") return;
+      checking = true;
+      try {
+        await heartbeatCourseVisit(id);
+      } catch (error) {
+        if (!disposed && visitIdRef.current === id && error instanceof ApiError && error.status === 409) renew();
+      } finally {
+        checking = false;
+      }
+    };
+    const heartbeat = window.setInterval(checkHeartbeat, HEARTBEAT_MS);
+    const onVisible = () => void checkHeartbeat();
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) renew();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("online", onVisible);
+    window.addEventListener("pageshow", onPageShow);
 
-    const end = (keepalive: boolean) => {
+    const unload = () => {
       const id = visitIdRef.current;
       if (!id) return;
       visitIdRef.current = null;
-      void endCourseVisit(id, keepalive).catch(() => {});
+      void endCourseVisit(id, true).catch(() => {});
     };
 
-    const onPageHide = () => end(true);
+    const onPageHide = unload;
 
     window.addEventListener("pagehide", onPageHide);
     window.addEventListener("beforeunload", onPageHide);
@@ -119,10 +152,13 @@ export function useCourseVisit({
     return () => {
       disposed = true;
       window.clearInterval(heartbeat);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("online", onVisible);
+      window.removeEventListener("pageshow", onPageShow);
       window.removeEventListener("pagehide", onPageHide);
       window.removeEventListener("beforeunload", onPageHide);
 
-      const id = createdId ?? visitIdRef.current;
+      const id = createdId === visitIdRef.current ? createdId : null;
       if (!id) return;
       // Không kết thúc ngay: StrictMode/route transition có thể mount lại.
       const timer = window.setTimeout(() => {
@@ -135,8 +171,8 @@ export function useCourseVisit({
       }, END_GRACE_MS);
       pendingEnds.set(id, timer);
     };
-  }, [courseId, enrollmentId, clearPendingEnd]);
+  }, [courseId, enrollmentId, revision, clearPendingEnd, renew]);
 
   const activeVisitId = enrollmentId ? visitId : null;
-  return { visitId: activeVisitId, ready: Boolean(activeVisitId), error };
+  return { visitId: activeVisitId, ready: Boolean(activeVisitId), error, renew, end };
 }

@@ -1,3 +1,4 @@
+import type { GazeBatchLayout } from "@/lib/api/student";
 import { apiFetch } from "./client";
 
 type AoiKind =
@@ -132,4 +133,21 @@ export function createPresentation(
     `/api/learning-sessions/${sessionId}/presentations`,
     { method: "POST", body: input },
   );
+}
+
+export function savePresentationLayout(
+  presentationId: string,
+  layout: GazeBatchLayout,
+): Promise<{ id: string }> {
+  return apiFetch(`/api/presentations/${presentationId}/layouts`, {
+    method: "POST",
+    body: {
+      layoutId: layout.id,
+      sequenceNo: 0,
+      layoutGeneration: layout.layoutNo,
+      imageTransform: layout.imageTransform,
+      rects: layout.rects,
+    },
+    timeoutMs: 5_000,
+  });
 }

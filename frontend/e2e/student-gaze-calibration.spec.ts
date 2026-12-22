@@ -135,7 +135,13 @@ test.describe("hiệu chỉnh điểm nhìn", () => {
       await expect(page.waitForRequest("**/gaze-batches", { timeout: 5_700 }))
         .rejects.toThrow(/Timeout/);
       expect(entries).toHaveLength(0);
+      const layoutSaved = page.waitForResponse(
+        (response) => response.url().endsWith("/layouts") && response.status() === 201,
+        { timeout: 20_000 },
+      );
       releasePdf?.();
+      const recordedLayout = await (await layoutSaved).json();
+      expect(recordedLayout.id).toMatch(/^[0-9a-f-]{36}$/);
       const retry = await page.waitForResponse(async (response) => {
         if (!response.url().endsWith("/gaze-batches") || !response.ok()) return false;
         const ack = await response.json();
@@ -148,8 +154,8 @@ test.describe("hiệu chỉnh điểm nhìn", () => {
       expect(entries[2]).toEqual(entries[0]);
       expect(entries[0]).toMatchObject({
         batchId: expect.stringMatching(/^[0-9a-f-]{36}$/),
-        layoutId: expect.stringMatching(/^[0-9a-f-]{36}$/),
-        layouts: [{ id: expect.stringMatching(/^[0-9a-f-]{36}$/) }],
+        layoutId: recordedLayout.id,
+        layouts: [{ id: recordedLayout.id }],
       });
 
       const nextPresentation = page.waitForResponse((response) =>
@@ -179,6 +185,14 @@ test.describe("hiệu chỉnh điểm nhìn", () => {
       const updated = (await resizedBatch).request().postDataJSON() as GazeBatchInput;
       expect(updated.layouts?.[0].id).toBe(updated.layoutId);
       expect(updated.layouts?.[0].layoutNo).toBeGreaterThan(slideBatch.layouts?.[0].layoutNo ?? 0);
+      const closedVisit = page.waitForResponse(
+        (response) => response.request().method() === "PATCH" &&
+          /\/api\/course-visits\/[^/]+$/.test(response.url()) && response.ok(),
+        { timeout: 15_000 },
+      );
+      await page.getByRole("button", { name: "Kết thúc ca học" }).click();
+      expect(await (await closedVisit).json()).toMatchObject({ status: "ended" });
+      await expect(page).toHaveURL(/\/student$/);
     } finally {
       expect((await setCalibration(false)).ok()).toBeTruthy();
     }

@@ -232,7 +232,7 @@ export function ReplayPlayer({
           </h2>
           <Badge
             className="shrink-0"
-            variant={replay.visit.status === "ended" ? "secondary" : "success"}
+            variant={replay.visit.status === "active" ? "success" : "secondary"}
           >
             {replay.visit.status === "ended"
               ? "Đã kết thúc"

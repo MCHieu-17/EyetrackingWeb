@@ -23,7 +23,7 @@ from app.schemas.visit import (
     CourseVisitOut,
 )
 from app.services import course_stats
-from app.services.gaze_views import close_open_views_for_visit
+from app.services.visit_lifecycle import VISIT_IDLE, close_visit, lock_visit, visit_is_active
 
 router = APIRouter(tags=["course-visits"])
 
@@ -88,17 +88,20 @@ async def get_or_create_visit(
     visit_key: str | None,
 ) -> CourseVisit:
     """Idempotent theo (enrollment, visit_key); tạo mới nếu chưa có."""
-    if visit_key:
-        existing = (
-            await db.execute(
-                select(CourseVisit).where(
-                    CourseVisit.enrollment_id == enrollment.id,
-                    CourseVisit.visit_key == visit_key,
-                )
-            )
-        ).scalar_one_or_none()
-        if existing is not None:
-            return existing
+    async def find_by_key() -> CourseVisit | None:
+        existing = await db.scalar(
+            select(CourseVisit).where(
+                CourseVisit.enrollment_id == enrollment.id,
+                CourseVisit.visit_key == visit_key,
+            ).with_for_update().execution_options(populate_existing=True)
+        )
+        now = _now()
+        if existing is not None and existing.status == "active" and not visit_is_active(existing, now):
+            await close_visit(db, existing, now=now, status="expired")
+        return existing
+
+    if visit_key and (existing := await find_by_key()) is not None:
+        return existing
 
     visit = CourseVisit(
         enrollment_id=enrollment.id,
@@ -115,14 +118,7 @@ async def get_or_create_visit(
     except IntegrityError:
         if not visit_key:
             raise
-        existing = (
-            await db.execute(
-                select(CourseVisit).where(
-                    CourseVisit.enrollment_id == enrollment.id,
-                    CourseVisit.visit_key == visit_key,
-                )
-            )
-        ).scalar_one_or_none()
+        existing = await find_by_key()
         if existing is not None:
             return existing
         raise
@@ -130,19 +126,21 @@ async def get_or_create_visit(
 
 
 async def active_visit_for_enrollment(
-    db: AsyncSession, enrollment_id: str
+    db: AsyncSession, enrollment_id: str, *, lock: bool = False
 ) -> CourseVisit | None:
-    return (
-        await db.execute(
-            select(CourseVisit)
-            .where(
-                CourseVisit.enrollment_id == enrollment_id,
-                CourseVisit.status == "active",
-            )
-            .order_by(CourseVisit.started_at.desc())
-            .limit(1)
+    stmt = (
+        select(CourseVisit)
+        .where(
+            CourseVisit.enrollment_id == enrollment_id,
+            CourseVisit.status == "active",
+            CourseVisit.last_seen_at > _now() - VISIT_IDLE,
         )
-    ).scalar_one_or_none()
+        .order_by(CourseVisit.started_at.desc())
+        .limit(1)
+    )
+    if lock:
+        stmt = stmt.with_for_update().execution_options(populate_existing=True)
+    return await db.scalar(stmt)
 
 
 @router.post("/api/course-visits", response_model=CourseVisitOut, status_code=201)
@@ -179,14 +177,12 @@ async def end_course_visit(
     db: AsyncSession = Depends(get_db),
 ):
     visit, course_id = await _visit_for_user(db, visit_id, user)
+    await lock_visit(db, visit.id)
     if visit.status == "active":
         now = _now()
-        visit.status = body.status
-        visit.ended_at = now
-        visit.last_seen_at = now
-        visit.updated_at = now
-        # Đóng mọi lượt xem còn mở của các phiên học thuộc ca này.
-        await close_open_views_for_visit(db, visit.id, now)
+        await close_visit(
+            db, visit, now=now, status=body.status if visit_is_active(visit, now) else "expired",
+        )
         await db.commit()
         await db.refresh(visit)
         await course_stats.invalidate_course_stats(course_id)
@@ -203,12 +199,16 @@ async def heartbeat_course_visit(
     db: AsyncSession = Depends(get_db),
 ):
     visit, _course_id = await _visit_for_user(db, visit_id, user)
-    if visit.status != "active":
+    await lock_visit(db, visit.id)
+    now = _now()
+    if not visit_is_active(visit, now):
+        if visit.status == "active":
+            await close_visit(db, visit, now=now, status="expired")
+            await db.commit()
         raise HTTPException(
             status.HTTP_409_CONFLICT,
             detail={"code": "visit_closed", "message": "Ca học đã kết thúc"},
         )
-    now = _now()
     visit.last_seen_at = now
     visit.updated_at = now
     await db.commit()

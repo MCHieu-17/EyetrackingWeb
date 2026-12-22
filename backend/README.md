@@ -258,3 +258,21 @@ DB và API đều có 0 dòng, lần theo kết nối WebSocket và ACK của ba
 - Khi WebSocket mở được, dùng chênh lệch bộ đếm từ `/gaze/health` cùng CPU,
   GPU và kết quả từng client. Phản hồi `overloaded` hoặc `stale` và frame
   `superseded` làm giảm số mẫu ghi được. Bộ đếm mất khi tiến trình restart.
+
+### Chốt ca hết hạn
+
+Analysis worker kiểm tra mỗi 5 phút. Ca mất liên lạc 30 phút chuyển sang
+`expired`. Heartbeat gửi mỗi phút khi tab hiển thị và batch gaze mới đã lưu
+cũng có thể cập nhật hoạt động, tối đa một lần mỗi 30 giây qua đường ingest.
+TTL của phiên bài học là 12 giờ. Các lượt còn mở chốt theo mốc gaze/layout
+cuối đã ghi hoặc thời điểm bắt đầu lượt khi thiếu dữ liệu. Ca đã chốt hiển
+thị **Hết hạn** trong Replay. Người học cũng có thể bấm **Kết thúc ca học** để
+gửi batch còn chờ và đóng ca cùng các phiên còn mở.
+
+`POST /api/presentations/{presentationId}/layouts` nhận `layoutId` (UUID,
+tùy chọn). Reader lưu layout đầu tiên theo đường này kể cả khi chưa có mẫu.
+Batch vẫn có thể ghi cùng UUID và hình học trong một transaction. Caller cũ
+có thể bỏ trường này và dùng ID server cấp. UUID hoặc hình học xung đột trả
+`409 layout_conflict`.
+
+Để chốt ca lịch sử có kiểm toán, xem hướng dẫn trong `scripts/README.md`.

@@ -85,3 +85,11 @@ phần chưa kiểm tra được.
   `.env` đổi thì `docker compose up -d --force-recreate <service>`.
 - Sửa hành vi người dùng ⇒ cập nhật README tương ứng + file này.
 - Lệch tài liệu: đọc migration/model/route trước, code thắng README.
+
+- Ca mất liên lạc 30 phút chuyển `expired` qua analysis worker mỗi 5 phút.
+  Khóa ca trước khóa phiên trên đường ghi và chốt. Mốc kết thúc khi hết hạn
+  dựa trên hoạt động đã ghi. Sửa ca lịch sử bằng dry-run và backup theo
+  `scripts/README.md`.
+- Reader lưu layout đầu tiên ngay khi đo được, dùng cùng UUID/hình học với
+  ingest batch. Ca thu có thể có layout dù chưa có mẫu. Nút **Kết thúc ca học**
+  chờ batch còn gửi được và xác nhận API trước khi rời reader.

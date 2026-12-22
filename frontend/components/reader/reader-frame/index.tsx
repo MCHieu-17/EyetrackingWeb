@@ -46,6 +46,8 @@ interface ReaderFrameProps {
   slideDwell?: SlideDwellState | null;
   gazeSource?: "real" | "off" | "simulated" | null;
   calibrationRequired?: boolean;
+  finishVisit?: () => void;
+  finishing?: boolean;
   banners?: ReactNode;
   slideContent?: ReactNode;
   quizContent?: ReactNode;
@@ -84,6 +86,8 @@ export function ReaderFrame({
   slideDwell = null,
   gazeSource = null,
   calibrationRequired = true,
+  finishVisit,
+  finishing,
   banners,
   slideContent,
   quizContent,
@@ -146,6 +150,8 @@ export function ReaderFrame({
         onToggleChat={onToggleChat}
         gazeSource={gazeSource}
         calibrationRequired={calibrationRequired}
+        finishVisit={finishVisit}
+        finishing={finishing}
         onOpenMobileOutline={() => setMobileOutlineOpen(true)}
       />
 

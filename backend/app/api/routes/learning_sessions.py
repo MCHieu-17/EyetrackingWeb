@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select, text
+from sqlalchemy import or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user, require_roles
@@ -12,7 +12,7 @@ from app.api.routes.course_visits import (
 from app.db.session import get_db
 from app.models.auth import User
 from app.models.course import Course, CourseModule, Enrollment, Lesson
-from app.models.gaze import CourseVisit, LearningSession
+from app.models.gaze import LearningSession
 from app.schemas.course import SlideOut
 from app.schemas.gaze import (
     LearningSessionCreateIn,
@@ -23,6 +23,7 @@ from app.services import content
 from app.services.access import current_calibration
 from app.services.embedding_jobs import enqueue_analysis_lesson
 from app.services.gaze_views import close_open_views
+from app.services.visit_lifecycle import close_sessions, lock_session, lock_visit, visit_is_active
 
 router = APIRouter(tags=["learning-sessions"])
 
@@ -138,19 +139,19 @@ async def create_learning_session(
     # course_visit_id. Client cũ không gửi courseVisitId -> tự tìm/tạo ca
     # active gần nhất để không phá vỡ luồng cũ.
     if body.course_visit_id:
-        visit = await db.get(CourseVisit, body.course_visit_id)
+        visit = await lock_visit(db, body.course_visit_id)
         if visit is None or visit.enrollment_id != enrollment.id:
             raise HTTPException(
                 status.HTTP_400_BAD_REQUEST,
                 detail={"code": "visit_conflict", "message": "Ca học không thuộc đăng ký"},
             )
-        if visit.status != "active":
+        if not visit_is_active(visit, _now()):
             raise HTTPException(
                 status.HTTP_409_CONFLICT,
                 detail={"code": "visit_closed", "message": "Ca học đã kết thúc"},
             )
     else:
-        visit = await active_visit_for_enrollment(db, enrollment.id)
+        visit = await active_visit_for_enrollment(db, enrollment.id, lock=True)
         if visit is None:
             visit = await get_or_create_visit(
                 db, enrollment=enrollment, visit_key=None
@@ -163,11 +164,16 @@ async def create_learning_session(
                 LearningSession.enrollment_id == enrollment.id,
                 LearningSession.lesson_id == lesson.id,
                 LearningSession.status == "in_progress",
+                or_(LearningSession.course_visit_id == visit.id, LearningSession.course_visit_id.is_(None)),
             )
             .order_by(LearningSession.started_at.desc())
             .limit(1)
+            .with_for_update()
         )
     ).scalar_one_or_none()
+    if existing is not None and existing.expires_at is not None and existing.expires_at <= _now():
+        await close_sessions(db, [existing], status="expired", now=_now())
+        existing = None
     if existing is not None:
         same_context = (
             existing.calibration_id == (calibration.id if calibration else None)
@@ -176,11 +182,7 @@ async def create_learning_session(
             and existing.device_pixel_ratio is not None
             and abs(existing.device_pixel_ratio - body.device_pixel_ratio) <= 1e-6
         )
-        same_visit = (
-            existing.course_visit_id is None
-            or existing.course_visit_id == visit.id
-        )
-        if same_context and same_visit:
+        if same_context:
             if existing.course_visit_id is None:
                 # Nâng cấp session in_progress của client cũ vào ca hiện tại.
                 existing.course_visit_id = visit.id
@@ -211,6 +213,7 @@ async def create_learning_session(
         started_at=now,
         expires_at=now + timedelta(hours=SESSION_TTL_HOURS),
     )
+    visit.last_seen_at = now
     db.add(session)
     await db.commit()
     await db.refresh(session)
@@ -225,6 +228,7 @@ async def end_learning_session(
     db: AsyncSession = Depends(get_db),
 ):
     session = await _session_for_user(db, session_id, user)
+    visit = await lock_session(db, session)
     if session.status != "in_progress":
         raise HTTPException(
             status.HTTP_409_CONFLICT,
@@ -233,10 +237,8 @@ async def end_learning_session(
     session.status = body.status
     session.ended_at = _now()
     await close_open_views(db, [session.id], session.ended_at)
-    if session.course_visit_id:
-        visit = await db.get(CourseVisit, session.course_visit_id)
-        if visit is not None:
-            visit.last_seen_at = session.ended_at
+    if visit is not None and visit_is_active(visit, session.ended_at):
+        visit.last_seen_at = session.ended_at
     await enqueue_analysis_lesson(db, session.lesson_id)
     await db.commit()
     await db.refresh(session)

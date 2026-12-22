@@ -182,6 +182,9 @@ export const ReplayTimeline = memo(function ReplayTimeline({
                         {view.sampleCount === 0 && (
                           <TimelineBadge tone="muted">Không có mẫu</TimelineBadge>
                         )}
+                        {view.sampleCount > 0 && view.okSampleCount === 0 && (
+                          <TimelineBadge tone="warning">Không có mẫu hợp lệ</TimelineBadge>
+                        )}
                         {view.layouts.length === 0 && (
                           <TimelineBadge tone="danger">Thiếu layout</TimelineBadge>
                         )}

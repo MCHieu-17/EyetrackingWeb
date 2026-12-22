@@ -143,3 +143,21 @@ df -h
 docker system df
 docker system df -v
 ```
+
+### Kiểm toán và đóng ca học lịch sử
+
+Chạy lệnh sau trên đúng stack và đúng bản backend có CLI này. Khoảng ngày
+dùng giờ Việt Nam. `--before` là mốc loại trừ.
+
+```bash
+docker compose exec -T backend python -m app.cli.repair_course_visits \
+  --course 'Python Fundamentals' --from 2026-12-01 --before 2026-12-03
+```
+
+Mặc định truy vấn chỉ đọc và in JSONL theo ca, gồm số mẫu, mốc kết thúc đề
+xuất và cờ cần rà soát. Lưu báo cáo và backup DB trước khi chạy lại với
+`--apply`. Ca có hoạt động sang ngày khác, mốc tương lai hoặc lượt đã đóng
+cách mẫu/layout cuối hơn 30 phút cần rà soát riêng. Sau khi xác minh, chỉ
+định từng ID đã duyệt với `--reviewed-visit UUID` nếu cần chốt. CLI chỉ
+điền mốc còn thiếu, chuyển ca quá hạn sang `expired` và đưa các bài có
+lượt/phiên thay đổi vào hàng đợi phân tích. Chạy lại để kiểm tra kết quả.

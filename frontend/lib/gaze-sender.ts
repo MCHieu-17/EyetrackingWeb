@@ -12,7 +12,11 @@ import {
 
 let flushing = false;
 let generation: string | null = null;
-const queuedFlushes: Array<{ sessionId?: string; keepalive: boolean }> = [];
+const queuedFlushes: Array<{
+  sessionId?: string;
+  keepalive: boolean;
+  done: () => void;
+}> = [];
 
 const retries = new Map<string, { at: number; timer: number }>();
 const DELIVERY_EVENT = "eyelearning:gaze-delivery";
@@ -173,32 +177,33 @@ export async function queueGazeBatch(
       code: "indexed_db",
     });
   }
-  void flushGazeQueue(sessionId, keepalive);
+  await flushGazeQueue(sessionId, keepalive);
 }
 
-export async function flushGazeQueue(
+export function flushGazeQueue(
   sessionId?: string,
   keepalive = false,
 ): Promise<void> {
-  const request = { sessionId, keepalive };
-  if (flushing) {
-    // Không bỏ request đến trong lúc đang flush; chạy thêm một lượt sau đó để
-    // batch vừa enqueue không bị kẹt lại (đặc biệt khi trang sắp unload).
-    queuedFlushes.push(request);
-    return;
-  }
+  return new Promise((done) => {
+    queuedFlushes.push({ sessionId, keepalive, done });
+    if (!flushing) void drainFlushes();
+  });
+}
+
+async function drainFlushes(): Promise<void> {
   flushing = true;
   try {
-    let next: { sessionId?: string; keepalive: boolean } | undefined = request;
-    while (next) {
+    while (queuedFlushes.length > 0) {
+      const next = queuedFlushes.shift()!;
       try {
         await flushPass(next.sessionId, next.keepalive);
       } catch {
         if (next.sessionId) {
           reportDelivery({ sessionId: next.sessionId, state: "storage_error", code: "indexed_db" });
         }
+      } finally {
+        next.done();
       }
-      next = queuedFlushes.shift();
     }
   } finally {
     flushing = false;

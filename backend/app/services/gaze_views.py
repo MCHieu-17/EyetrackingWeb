@@ -8,10 +8,10 @@ gaze thô và metrics dẫn xuất không bị ảnh hưởng.
 from collections.abc import Iterable
 from datetime import datetime
 
-from sqlalchemy import func, select, update
+from sqlalchemy import func, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.gaze import ContentView, LearningSession
+from app.models.gaze import ContentView
 
 
 async def close_open_views(
@@ -35,19 +35,3 @@ async def close_open_views(
         .execution_options(synchronize_session=False)
     )
     return result.rowcount or 0
-
-
-async def close_open_views_for_visit(
-    db: AsyncSession, visit_id: str, ended_at: datetime
-) -> int:
-    """Đóng content_view đang mở của toàn bộ phiên học thuộc một ca học."""
-    session_ids = list(
-        (
-            await db.execute(
-                select(LearningSession.id).where(
-                    LearningSession.course_visit_id == visit_id
-                )
-            )
-        ).scalars()
-    )
-    return await close_open_views(db, session_ids, ended_at)

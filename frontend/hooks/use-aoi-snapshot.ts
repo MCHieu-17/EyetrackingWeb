@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { AoiRect } from "@/lib/api/aoi";
 import {
-  fittedImageTransform,
   type ImageTransform,
 } from "@/lib/aoi/image-transform";
 import { rememberLayout } from "@/lib/aoi/layout-registry";
@@ -52,13 +51,6 @@ const MIN_IMAGE_PX = 32;
 // Cùng dung sai viewport của ImageTransformIn ở backend.
 const VIEWPORT_TOLERANCE = 0.02;
 
-function pageSizeOf(element: HTMLElement | null): { width: number; height: number } | null {
-  const width = Number(element?.dataset.pdfWidth);
-  const height = Number(element?.dataset.pdfHeight);
-  if (!(width > 0) || !(height > 0)) return null;
-  return { width, height };
-}
-
 function normalisedRect(rect: DOMRect, vw: number, vh: number): ImageTransform {
   return {
     left: rect.left / vw,
@@ -82,10 +74,7 @@ function isPlausible(image: ImageTransform, vw: number, vh: number): boolean {
 /**
  * Vùng ảnh PDF đã vẽ, chuẩn hoá theo viewport.
  *
- * Chỉ tin hai nguồn: kích thước trang do `PdfPage` báo lên container
- * (`data-pdf-width/height`) hoặc canvas đã được đánh dấu `data-pdf-painted`.
- * Tuyệt đối không dùng rect của canvas chưa vẽ: trình duyệt trả kích thước
- * mặc định 300×150 và đó chính là nguyên nhân slide hiện bé tí khi replay.
+ * Chỉ đo canvas đã paint của trang hiện tại.
  */
 function paintedImageTransform(): ImageTransform | null {
   const slide = document.querySelector<HTMLElement>(SLIDE_SELECTOR);
@@ -93,18 +82,6 @@ function paintedImageTransform(): ImageTransform | null {
   const vw = window.innerWidth;
   const vh = window.innerHeight;
   if (!(vw > 0) || !(vh > 0)) return null;
-
-  const page = pageSizeOf(slide);
-  if (page) {
-    const fitted = fittedImageTransform(
-      slide.getBoundingClientRect(),
-      page.width,
-      page.height,
-      vw,
-      vh,
-    );
-    if (fitted && isPlausible(fitted, vw, vh)) return fitted;
-  }
 
   const canvas = slide.querySelector<HTMLCanvasElement>("canvas");
   if (canvas?.dataset.pdfPainted === "1") {
@@ -357,6 +334,11 @@ export function useAoiSnapshot({
       ],
     });
 
+    const resizeObserver = new ResizeObserver(() => schedule(RESIZE_QUIET_MS));
+    resizeObserver.observe(observeRoot);
+    const slide = observeRoot.querySelector(SLIDE_SELECTOR);
+    if (slide) resizeObserver.observe(slide);
+
     const onScroll = (event: Event) => {
       if (insideChat(event.target)) return;
       schedule(MUTATION_QUIET_MS);
@@ -371,6 +353,7 @@ export function useAoiSnapshot({
       disposed = true;
       window.clearTimeout(timer);
       observer.disconnect();
+      resizeObserver.disconnect();
       window.removeEventListener("scroll", onScroll, true);
       window.removeEventListener("resize", onResize);
     };

@@ -116,9 +116,9 @@ export function StudentDetailSheet({
                             {dateLabel(visit.startedAt)}
                           </p>
                           <p className="mt-1 text-xs text-muted-foreground">
-                            {visit.endedAt
-                              ? `Kết thúc ${dateLabel(visit.endedAt)}`
-                              : "Đang diễn ra"}
+                            {visit.status === "active"
+                              ? "Đang diễn ra"
+                              : `${visit.status === "expired" ? "Hết hạn" : "Kết thúc"}${visit.endedAt ? ` ${dateLabel(visit.endedAt)}` : ""}`}
                           </p>
                         </div>
                         <div className="shrink-0 text-right text-xs text-muted-foreground">

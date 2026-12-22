@@ -412,3 +412,13 @@ reset/restore đúng quy trình.
 | Upload slide lỗi | content-worker log; LibreOffice; dung lượng disk |
 | `permission denied /backups` | `backup-init` chưa chạy exit 0; xem volume `backups` |
 | Portainer không build được | Stack này cố ý không có `build:`; chỉ pull image |
+
+### Triển khai chốt ca học hết hạn
+
+Bản backend có CLI `app.cli.repair_course_visits` dùng cùng image với analysis
+worker. Trước khi cập nhật worker trên stack có dữ liệu nghiên cứu cũ, sao
+lưu DB và chạy CLI ở chế độ kiểm tra theo từng đợt thu. Rà soát các ca kéo
+dài qua nhiều ngày hoặc có mốc giờ bất thường theo `scripts/README.md`.
+Sau khi cập nhật, kiểm tra log worker `course activity` và đối chiếu trạng
+thái ca trong Replay. Tác vụ quét định kỳ chỉ hết hạn ca và phiên học. Retention
+mẫu gaze vẫn qua công cụ maintenance riêng.

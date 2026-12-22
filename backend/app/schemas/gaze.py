@@ -132,6 +132,7 @@ class ImageTransformIn(CamelModel):
 
 
 class LayoutCreateIn(CamelModel):
+    layout_id: UUID | None = None
     sequence_no: int = Field(ge=0)
     layout_generation: int = Field(ge=0)
     # Chỉ còn để phát hiện tab frontend cũ; payload mới không gửi field này.

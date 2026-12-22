@@ -73,6 +73,24 @@ async def test_maintenance_expires_sessions_and_visits():
         },
     )
 
+    await execute(
+        "UPDATE course_visits SET started_at=started_at-interval '20 days', "
+        "last_seen_at=last_seen_at-interval '20 days' WHERE id=:id", {"id": visit_id}
+    )
+    await execute(
+        "UPDATE learning_sessions SET started_at=started_at-interval '20 days', "
+        "expires_at=expires_at-interval '20 days' WHERE id=:id", {"id": session_id}
+    )
+    await execute(
+        "UPDATE content_views SET started_at=started_at-interval '20 days' WHERE id=:id",
+        {"id": view_id},
+    )
+    await execute(
+        "INSERT INTO gaze_samples (content_view_id,client_batch_id,sequence,event_time,status) "
+        "SELECT id,gen_random_uuid(),0,started_at+interval '6 seconds','no_face' "
+        "FROM content_views WHERE id=:id", {"id": view_id}
+    )
+
     counts = await run_maintenance()
 
     assert counts["learning_sessions_expired"] >= 1
@@ -84,9 +102,10 @@ async def test_maintenance_expires_sessions_and_visits():
     assert session["status"] == "expired"
     assert session["ended_at"] is not None
     view = await fetch_one(
-        "SELECT ended_at FROM content_views WHERE id = :id", {"id": view_id}
+        "SELECT started_at, ended_at FROM content_views WHERE id = :id", {"id": view_id}
     )
-    assert view["ended_at"] is not None
+    assert view["ended_at"] == view["started_at"] + timedelta(seconds=6)
+    assert session["ended_at"] == view["ended_at"]
     visit = await fetch_one(
         "SELECT status FROM course_visits WHERE id = :id", {"id": visit_id}
     )

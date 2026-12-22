@@ -34,6 +34,12 @@ from app.schemas.gaze import (
 )
 from app.services.gaze_views import close_open_views
 from app.services.layout_guard import layouts_equal, transform_suspicious
+from app.services.visit_lifecycle import (
+    ACTIVITY_WRITE_INTERVAL,
+    VISIT_IDLE,
+    lock_session,
+    visit_is_active,
+)
 
 router = APIRouter(tags=["gaze-ingest"])
 
@@ -171,7 +177,30 @@ async def _upsert_batch_layouts(
         )
     if not values:
         return
-    await db.execute(pg_insert(ViewLayout).values(values).on_conflict_do_nothing())
+    inserted = set(await db.scalars(
+        pg_insert(ViewLayout).values(values).on_conflict_do_nothing().returning(ViewLayout.id)
+    ))
+    values = [item for item in values if str(item["id"]) not in inserted]
+    if not values:
+        return
+    saved = {
+        row.id: row
+        for row in (await db.scalars(
+            select(ViewLayout).where(ViewLayout.id.in_([str(item["id"]) for item in values]))
+        ))
+    }
+    for item in values:
+        row = saved.get(str(item["id"]))
+        if (
+            row is None or row.content_view_id != str(view_id)
+            or row.layout_no != item["layout_no"]
+            or not layouts_equal(row.slide_rect, row.elements, item["slide_rect"], item["elements"])
+        ):
+            raise HTTPException(
+                status.HTTP_409_CONFLICT,
+                detail={"code": "layout_conflict", "message": "Layout không khớp hình học đã ghi"},
+            )
+
 
 
 async def _session_for_user(
@@ -192,10 +221,18 @@ async def _session_for_user(
     return session
 
 
-def _ensure_open(session_status: str, ended_at: datetime | None) -> None:
-    if session_status == "in_progress":
+def _ensure_open(session: LearningSession, visit, *, allow_grace: bool = False) -> None:
+    now = _now()
+    if session.status == "in_progress" and (
+        (session.expires_at is None or session.expires_at > now)
+        and (visit is None or visit_is_active(visit, now))
+    ):
         return
-    if ended_at is not None and _now() - ended_at <= CLOSE_GRACE:
+    if (
+        allow_grace and session.status in {"completed", "aborted"}
+        and session.ended_at is not None and now - session.ended_at <= CLOSE_GRACE
+        and (visit is None or visit.status == "ended" or visit_is_active(visit, now))
+    ):
         return
     raise HTTPException(
         status.HTTP_409_CONFLICT,
@@ -268,15 +305,6 @@ def _clamp_entered_at(value: datetime | None, now: datetime) -> datetime:
     if value > now:
         return now
     return value
-
-
-async def _lock_session_row(db: AsyncSession, session_id: str) -> None:
-    """Khoá row learning_sessions để cấp sequence tuần tự giữa request song song."""
-    await db.execute(
-        select(LearningSession.id)
-        .where(LearningSession.id == session_id)
-        .with_for_update()
-    )
 
 
 async def _next_sequence(db: AsyncSession, session_id: str) -> int:
@@ -399,7 +427,8 @@ async def create_content_view(
     db: AsyncSession = Depends(get_db),
 ):
     session = await _session_for_user(db, session_id, user)
-    _ensure_open(session.status, session.ended_at)
+    visit = await lock_session(db, session)
+    _ensure_open(session, visit)
     session_pk = session.id
 
     if body.slide_id is not None:
@@ -409,8 +438,6 @@ async def create_content_view(
                 status.HTTP_400_BAD_REQUEST,
                 detail="Slide không thuộc phiên học",
             )
-
-    await _lock_session_row(db, session_pk)
 
     now = _now()
     entered_at = _clamp_entered_at(body.entered_at, now)
@@ -465,7 +492,8 @@ async def create_layout(
             status.HTTP_404_NOT_FOUND, detail="Không tìm thấy presentation"
         )
     session = await _session_for_user(db, view.session_id, user)
-    _ensure_open(session.status, session.ended_at)
+    visit = await lock_session(db, session)
+    _ensure_open(session, visit, allow_grace=True)
 
     # Tab frontend cũ vẫn gửi layout ở hệ toạ độ calibration. Từ chối thay vì
     # lưu sai hệ toạ độ; người học chỉ cần tải lại trang để nhận bundle mới.
@@ -491,8 +519,9 @@ async def create_layout(
         # Retry idempotent khi hình học y hệt; khác hình học là xung đột thật
         # (client đã tăng generation nhưng gửi nhầm số) — báo lỗi thay vì bỏ
         # qua im lặng và để sample gắn nhầm geometry cũ.
-        if not layouts_equal(
-            existing.slide_rect, existing.elements, image, elements
+        if (
+            (body.layout_id is not None and str(body.layout_id) != existing.id)
+            or not layouts_equal(existing.slide_rect, existing.elements, image, elements)
         ):
             raise HTTPException(
                 status.HTTP_409_CONFLICT,
@@ -509,6 +538,7 @@ async def create_layout(
         )
 
     layout = ViewLayout(
+        **({"id": str(body.layout_id)} if body.layout_id is not None else {}),
         content_view_id=view.id,
         layout_no=body.layout_generation,
         slide_rect=image,
@@ -546,36 +576,17 @@ async def ingest_gaze_batch(
     user: User = Depends(require_roles("student")),
     db: AsyncSession = Depends(get_db),
 ):
-    # Một round trip: session + quyền sở hữu + view.
-    stmt = (
-        select(
-            LearningSession.id,
-            LearningSession.status,
-            LearningSession.ended_at,
-            Enrollment.student_id,
-            ContentView.id.label("view_id"),
-            ContentView.session_id.label("view_session_id"),
-            ContentView.slide_id.label("view_slide_id"),
-        )
-        .join(Enrollment, Enrollment.id == LearningSession.enrollment_id)
-        .outerjoin(ContentView, ContentView.id == body.presentation_id)
-        .where(LearningSession.id == session_id)
-    )
-    row = (await db.execute(stmt)).first()
-    if row is None:
-        raise HTTPException(
-            status.HTTP_404_NOT_FOUND, detail="Không tìm thấy phiên học"
-        )
-    if row.student_id != user.id:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Không có quyền")
-    _ensure_open(row.status, row.ended_at)
-    await _rate_limit(user, row.id)
-    if row.view_id is None or row.view_session_id != row.id:
+    session = await _session_for_user(db, session_id, user)
+    await _rate_limit(user, session.id)
+    visit = await lock_session(db, session)
+    _ensure_open(session, visit, allow_grace=True)
+    view = await db.get(ContentView, body.presentation_id)
+    if view is None or view.session_id != session.id:
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST,
             detail={"code": "batch_conflict", "message": "Presentation không thuộc phiên"},
         )
-    view_id = row.view_id
+    view_id = view.id
 
     # Layout mới được ghi cùng batch: mẫu đầu tiên đã trỏ đúng layout nên
     # client không cần round-trip POST /layouts trước khi ghi gaze.
@@ -584,7 +595,7 @@ async def ingest_gaze_batch(
             db,
             view_id,
             body.layouts,
-            has_slide=row.view_slide_id is not None,
+            has_slide=view.slide_id is not None,
         )
     if body.layout_id is not None:
         owned_layout = (
@@ -666,6 +677,13 @@ async def ingest_gaze_batch(
             )
         ).scalar_one()
     )
+    now = _now()
+    if (
+        stored and visit is not None and visit_is_active(visit, now)
+        and now - visit.last_seen_at >= ACTIVITY_WRITE_INTERVAL
+        and max(event_times) >= now - VISIT_IDLE
+    ):
+        visit.last_seen_at = now
     await db.commit()
     return GazeBatchAckOut(
         batch_id=str(body.batch_id),

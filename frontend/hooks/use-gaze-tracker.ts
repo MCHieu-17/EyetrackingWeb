@@ -36,6 +36,7 @@ interface UseGazeTrackerOptions {
   /** Số frame/giây gửi lên service gaze; bỏ trống dùng mặc định 15. */
   fps?: number;
   onPoint: (x: number, y: number, source: GazeSource) => void;
+  onSent?: (presentationId: string | null) => void;
   onFrame?: (frame: GazeFrameResult) => void;
   getContext?: () => GazeFrameContext | null;
   allowSimulation?: boolean;
@@ -47,7 +48,7 @@ interface GazeTrackerState {
 }
 
 const DEFAULT_FPS = 15;
-const MAX_RECONNECTS = 5;
+
 const MAX_BUFFERED_BYTES = 1024 * 1024;
 
 /** Khoảng cách giữa 2 frame (ms). Clamp 1..60 để tránh chia 0 / giá trị lạ. */
@@ -95,6 +96,7 @@ export function useGazeTracker({
   fps,
   onPoint,
   onFrame,
+  onSent,
   getContext,
   allowSimulation = true,
 }: UseGazeTrackerOptions): GazeTrackerState {
@@ -103,6 +105,7 @@ export function useGazeTracker({
 
   const onPointRef = useRef(onPoint);
   const onFrameRef = useRef(onFrame);
+  const onSentRef = useRef(onSent);
   const getContextRef = useRef(getContext);
   // FPS nằm trong ref để config runtime về muộn không phải mở lại WebSocket.
   const fpsRef = useRef(fps ?? DEFAULT_FPS);
@@ -113,6 +116,7 @@ export function useGazeTracker({
   useEffect(() => {
     onPointRef.current = onPoint;
     onFrameRef.current = onFrame;
+    onSentRef.current = onSent;
     getContextRef.current = getContext;
     fpsRef.current = fps ?? DEFAULT_FPS;
   });
@@ -308,6 +312,7 @@ export function useGazeTracker({
               try {
                 ws.send(buildFrameBlob(headerBytes, blob));
                 sequenceState.value += 1;
+                onSentRef.current?.(header.presentationId);
               } catch {
                 finish(disposed ? "abort" : "retry");
                 try {
@@ -377,7 +382,12 @@ export function useGazeTracker({
           onFrameRef.current?.({ ...frame, currentX, currentY });
         };
 
-        ws.onclose = () => {
+        ws.onclose = (event) => {
+          if (!disposed && event.code === 1008) {
+            setSource("off");
+            finish("abort");
+            return;
+          }
           finish(disposed ? "abort" : "retry");
         };
 
@@ -446,7 +456,7 @@ export function useGazeTracker({
         const sequenceState = { value: 0 };
         capturer = createFrameCapturer();
         let attempts = 0;
-        while (!disposed && attempts < MAX_RECONNECTS) {
+        while (!disposed) {
           // Mỗi lần (re)connect lấy token; cache tự xin lại khi gần hết hạn.
           const token = courseId ? await getGazeToken(courseId) : null;
           if (disposed) return;
@@ -460,10 +470,9 @@ export function useGazeTracker({
               attempts = 0;
             },
           );
-          if (result === "abort") return;
-          attempts += 1;
-          if (attempts >= MAX_RECONNECTS) break;
-          await waitForDelay(Math.min(5000, 500 * 1.5 ** attempts));
+          if (result === "abort") break;
+          attempts = Math.min(attempts + 1, 8);
+          await waitForDelay(Math.min(30_000, 500 * 2 ** attempts) + Math.random() * 250);
           if (disposed) return;
         }
         if (!disposed) {

@@ -222,3 +222,8 @@ npm run build
 
 Bộ test frontend (Vitest/Playwright) đang được viết lại; khi có test sẽ bổ sung
 lệnh chạy tại đây.
+
+Reader ghi layout đầu tiên sau khi PDF đã paint. Cảnh báo thu điểm nhìn theo
+lượt xem cho biết khi thiếu kết quả, chưa xác nhận batch hoặc chưa nhận diện
+được khuôn mặt. Sinh viên có thể bấm **Kết thúc ca học** để gửi dữ liệu còn
+chờ và nhận xác nhận trước khi về danh sách khóa học.

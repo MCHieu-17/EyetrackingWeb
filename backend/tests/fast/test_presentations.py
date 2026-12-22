@@ -645,3 +645,32 @@ async def test_gaze_batch_rate_limit(client):
     )
     assert limited.status_code == 429
     assert limited.headers["Retry-After"] == "60"
+
+
+async def test_independent_layout_and_batch_share_identity(client):
+    _, _, _, slide_id, session_id = await _session_fixture(client)
+    presentation = await _presentation(client, session_id, slide_id)
+    view_id = presentation.json()["id"]
+    layout_id = str(uuid.uuid4())
+    body = {**_layout_payload(), "layoutId": layout_id}
+    for _ in range(2):
+        response = await client.post(f"/api/presentations/{view_id}/layouts", json=body)
+        assert response.status_code == 201, response.text
+        assert response.json()["id"] == layout_id
+    count = await fetch_one(
+        "SELECT count(*) AS n FROM gaze_samples WHERE content_view_id = :id",
+        {"id": view_id},
+    )
+    assert count["n"] == 0
+
+    inline = {
+        "id": layout_id, "layoutNo": 1,
+        "imageTransform": DEFAULT_IMAGE_TRANSFORM, "rects": [SLIDE_FRAME_RECT],
+    }
+    response = await _batch(client, session_id, view_id, layoutId=layout_id, layouts=[inline])
+    assert response.status_code == 200, response.text
+    assert response.json()["stored"] == 1
+    inline["rects"] = [{**SLIDE_FRAME_RECT, "xMax": 0.85}]
+    response = await _batch(client, session_id, view_id, layoutId=layout_id, layouts=[inline])
+    assert response.status_code == 409, response.text
+    assert response.json()["detail"]["code"] == "layout_conflict"

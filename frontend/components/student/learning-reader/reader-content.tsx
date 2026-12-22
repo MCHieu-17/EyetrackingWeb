@@ -9,8 +9,9 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useGazeTracker, type GazeFrameResult } from "@/hooks/use-gaze-tracker";
+import { useGazeQuality } from "@/hooks/use-gaze-quality";
 import { useAoiSnapshot } from "@/hooks/use-aoi-snapshot";
 import { useCourseVisit } from "@/hooks/use-course-visit";
 import { useDisplayGuard } from "@/hooks/use-display-guard";
@@ -29,7 +30,8 @@ import {
   type GazeSample,
 } from "@/lib/api/student";
 import { flushGazeQueue, onGazeDelivery, queueGazeBatch } from "@/lib/gaze-sender";
-import { createPresentation } from "@/lib/api/aoi";
+import { createPresentation, savePresentationLayout } from "@/lib/api/aoi";
+import { pendingGazeBatches } from "@/lib/gaze-queue";
 import { newGazeUuid } from "@/lib/gaze/uuid";
 import { layoutDefinition } from "@/lib/aoi/layout-registry";
 import {
@@ -47,7 +49,7 @@ import {
   getStoredGazeSessionId,
   subscribeCalibrationScreen,
 } from "@/lib/api/calibration";
-import { resolveMediaUrl } from "@/lib/api/client";
+import { ApiError, resolveMediaUrl } from "@/lib/api/client";
 import type { ChatCitation } from "@/lib/api/chat";
 import { useAssistant } from "@/components/assistant/assistant-context";
 import { ReaderError, ReaderLoading } from "./reader-states";
@@ -71,6 +73,7 @@ const GAZE_MAX_BATCH = 40;
 
 export function ReaderContent({ courseId }: { courseId: string }) {
   const searchParams = useSearchParams();
+  const router = useRouter();
   const requestedLessonId = searchParams.get("lesson");
 
   const { data: course, isLoading: courseLoading, isError: courseError, refetch } =
@@ -194,7 +197,12 @@ export function ReaderContent({ courseId }: { courseId: string }) {
   }, [activeLessonId, setReaderLessonId]);
 
   const enrollmentId = enrollments.find((enrollment) => enrollment.course.id === courseId)?.enrollmentId;
-  const { visitId: courseVisitId } = useCourseVisit({
+  const [finishing, setFinishing] = useState(false);
+  const [finishError, setFinishError] = useState<string | null>(null);
+  const finishingRef = useRef(false);
+  const visitSessionIds = useRef(new Set<string>());
+  const inflightBatches = useRef(new Set<Promise<void>>());
+  const { visitId: courseVisitId, end: endVisit, renew: renewVisit, error: visitError } = useCourseVisit({
     courseId,
     enrollmentId: enrollmentId ?? null,
   });
@@ -244,7 +252,10 @@ export function ReaderContent({ courseId }: { courseId: string }) {
         layouts: layout ? [layout] : undefined,
         samples: buf,
       };
-      return queueGazeBatch(sid, input, keepalive).catch(() => {});
+      const queued = queueGazeBatch(sid, input, keepalive).catch(() => {});
+      inflightBatches.current.add(queued);
+      void queued.then(() => inflightBatches.current.delete(queued));
+      return queued;
     },
     [],
   );
@@ -282,11 +293,63 @@ export function ReaderContent({ courseId }: { courseId: string }) {
     [flushGazeForLesson],
   );
 
+  const previousVisit = useRef(courseVisitId);
+  useLayoutEffect(() => {
+    if (previousVisit.current === courseVisitId) return;
+    previousVisit.current = courseVisitId;
+    for (const lessonId of Object.keys(sessionsRef.current)) {
+      void flushGazeForLesson(lessonId, sessionsRef.current[lessonId]);
+    }
+    sessionsRef.current = {};
+    visitSessionIds.current.clear();
+    setLearningSessionIds({});
+  }, [courseVisitId, flushGazeForLesson]);
+
+  const finishVisit = async () => {
+    if (finishingRef.current || !courseVisitId) return;
+    finishingRef.current = true;
+    setFinishing(true);
+    setFinishError(null);
+    try {
+      const sessionIds = [...visitSessionIds.current];
+      const lesson = gazeBufferLessonRef.current;
+      const drain = async () => {
+        if (lesson) await flushGazeForLesson(lesson);
+        await Promise.all(inflightBatches.current);
+        for (const id of sessionIds) await flushGazeQueue(id);
+        const queued = await pendingGazeBatches();
+        return !queued.some((item) => sessionIds.includes(item.sessionId));
+      };
+      let timeout: number | undefined;
+      try {
+        const delivered = await Promise.race([
+          drain(),
+          new Promise<false>((resolve) => { timeout = window.setTimeout(() => resolve(false), 8_000); }),
+        ]);
+        if (!delivered) {
+          setFinishError("Còn dữ liệu điểm nhìn chờ gửi. Hãy kiểm tra kết nối rồi thử kết thúc lại.");
+          return;
+        }
+      } finally {
+        window.clearTimeout(timeout);
+      }
+      await endVisit(courseVisitId);
+      sessionsRef.current = {};
+      router.push("/student");
+    } catch {
+      setFinishError("Chưa xác nhận kết thúc ca học. Hãy kiểm tra kết nối rồi thử lại.");
+    } finally {
+      finishingRef.current = false;
+      setFinishing(false);
+    }
+  };
+
   // Mỗi lần vào bài tạo một phiên mới; phiên đã đóng bị xóa khỏi cả ref và state.
   // Bài tập trắc nghiệm cũng có phiên: gaze của bài tập được ghi thô theo viewport
   // (surface='quiz', không có slide).
   useEffect(() => {
     if (
+      finishing ||
       !courseReady ||
       !activeLessonId ||
       !enrollmentId ||
@@ -327,18 +390,26 @@ export function ReaderContent({ courseId }: { courseId: string }) {
           }, 2000);
           return;
         }
+        visitSessionIds.current.add(session.id);
         sessionsRef.current[lessonId] = session.id;
         setLearningSessionIds((prev) => ({ ...prev, [lessonId]: session.id }));
         setTrackingLessons((prev) => ({ ...prev, [lessonId]: session.trackingConsent }));
         setGazeCalibrated(Boolean(getStoredGazeSessionId()));
       })
-      .catch(() => {});
+      .catch((error: unknown) => {
+        if (!cancelled && error instanceof ApiError && error.status === 409 &&
+          (error.detail as { detail?: { code?: string } })?.detail?.code === "visit_closed") {
+          renewVisit();
+        }
+      });
 
     return () => {
       cancelled = true;
     };
   }, [
     courseReady,
+    finishing,
+    renewVisit,
     activeLessonId,
     enrollmentId,
     courseVisitId,
@@ -556,7 +627,9 @@ export function ReaderContent({ courseId }: { courseId: string }) {
     [],
   );
 
+  const lastLayoutPresentation = useRef<string | null>(null);
   const setCommittedLayout = useCallback((next: {
+    presentationId: string | null;
     snapshotId: string | null;
     layoutGeneration: number;
     ready: boolean;
@@ -564,6 +637,31 @@ export function ReaderContent({ courseId }: { courseId: string }) {
     aoiReadyRef.current = next.ready;
     aoiSnapshotIdRef.current = next.snapshotId;
     layoutGenerationRef.current = next.layoutGeneration;
+    const id = next.presentationId;
+    const layout = layoutDefinition(next.snapshotId);
+    if (!id || !layout || lastLayoutPresentation.current === id) return;
+    lastLayoutPresentation.current = id;
+    const persist = async () => {
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        try {
+          await savePresentationLayout(id, layout);
+          return;
+        } catch (error) {
+          const permanent = error instanceof ApiError && error.status < 500 &&
+            ![408, 425, 429].includes(error.status);
+          if (permanent || attempt === 2) {
+            console.warn("Gaze layout delivery", {
+              presentationId: id, layoutId: layout.id,
+              status: error instanceof ApiError ? error.status : undefined,
+            });
+            return;
+          }
+          await new Promise((resolve) => window.setTimeout(resolve, 1_000 * 2 ** attempt));
+        }
+      }
+    };
+    void persist();
+
   }, []);
 
   // Đo layout DOM và tạo snapshot AOI. Không tạm dừng ghi gaze: buffer được
@@ -642,11 +740,16 @@ export function ReaderContent({ courseId }: { courseId: string }) {
     };
   }, [learningSessionId, flushGaze]);
 
+  const quality = useGazeQuality(
+    presentationId, learningSessionId,
+    trackingAllowed && !displayBlocked && !finishing && aoiSnapshot.ready,
+  );
+  const { notice: qualityNotice, onSent, onResult } = quality;
   const { source: gazeSource, stream: gazeStream } = useGazeTracker({
     courseId,
     // Bài giảng: cần có slide. Bài tập: không có slide nhưng vẫn thu gaze.
     enabled: Boolean(
-      activeLessonId &&
+      !finishing && activeLessonId &&
         trackingAllowed &&
         !displayBlocked &&
         (total > 0 || activeIsQuiz),
@@ -661,6 +764,7 @@ export function ReaderContent({ courseId }: { courseId: string }) {
       layoutGeneration: aoiReadyRef.current ? layoutGenerationRef.current : 0,
       surface: activeIsQuiz ? "quiz" : "lesson",
     }),
+    onSent,
     onPoint: useCallback(
       (x: number, y: number, source: string) => {
         if (source !== "real") return;
@@ -674,7 +778,7 @@ export function ReaderContent({ courseId }: { courseId: string }) {
     ),
     onFrame: useCallback(
       (frame: GazeFrameResult) => {
-        if (!learningSessionId || !trackingAllowed || displayBlocked) return;
+        if (finishingRef.current || !learningSessionId || !trackingAllowed || displayBlocked) return;
         const activePresentationId = presentationIdRef.current;
         const activeKey = activePresentationKeyRef.current;
         if (!activePresentationId || !activeKey || !aoiReadyRef.current) return;
@@ -691,18 +795,15 @@ export function ReaderContent({ courseId }: { courseId: string }) {
         // Context React hiện tại phải trùng presentation đã resolve; nếu
         // presentationId mới chưa về thì mọi frame đều bị bỏ.
         if (expectedKey !== activeKey) return;
-        if (
-          !isFrameForActiveContext(frame, {
+        const matches = isFrameForActiveContext(frame, {
             presentationId: activePresentationId,
             layoutGeneration: layoutGenerationRef.current,
             surface,
-          })
-        ) {
-          return;
-        }
-        if (!isValidGazeSequence(frame.sequence)) return;
-        // overloaded/stale không phải mẫu gaze; bỏ thay vì ghi dữ liệu rác.
-        if (frame.status === "overloaded" || frame.status === "stale") return;
+          });
+        const accepted = matches && frame.status !== "overloaded" && frame.status !== "stale";
+        onResult(frame, accepted);
+        if (!matches || frame.status === "overloaded" || frame.status === "stale" ||
+            !isValidGazeSequence(frame.sequence)) return;
 
         const faceDetected = frame.status === "ok";
         if (faceDetected && (frame.x === null || frame.y === null)) return;
@@ -722,6 +823,7 @@ export function ReaderContent({ courseId }: { courseId: string }) {
         trackingAllowed,
         displayBlocked,
         enqueueGaze,
+        onResult,
         activeLessonId,
         activeIsQuiz,
         currentSlide,
@@ -757,8 +859,10 @@ export function ReaderContent({ courseId }: { courseId: string }) {
       closeAll(true);
     };
     window.addEventListener("beforeunload", onBeforeUnload);
+    window.addEventListener("pagehide", onBeforeUnload);
     return () => {
       window.removeEventListener("beforeunload", onBeforeUnload);
+      window.removeEventListener("pagehide", onBeforeUnload);
       closeAll();
     };
   }, [closeLearningSession]);
@@ -860,6 +964,9 @@ export function ReaderContent({ courseId }: { courseId: string }) {
       onNextSlide={goToNextSlide}
       onCitationNavigate={handleCitationNavigate}
       gazeSource={gazeSource}
+      finishVisit={courseVisitId ? finishVisit : undefined}
+      finishing={finishing}
+      finishError={finishError ?? visitError}
       gazeNotice={
         delivery?.sessionId === learningSessionId && delivery?.lost
           ? "Một phần dữ liệu điểm nhìn chưa được ghi. Hãy báo người phụ trách buổi thu."
@@ -867,7 +974,7 @@ export function ReaderContent({ courseId }: { courseId: string }) {
             ? "Chưa gửi được dữ liệu điểm nhìn. Hệ thống đang thử lại."
             : trackingAllowed && gazeSource === "real" && !activeIsQuiz && presentationId && !aoiSnapshot.ready
               ? "Đang chờ đo vị trí trang PDF để ghi điểm nhìn."
-              : null
+              : qualityNotice
       }
       calibrationRequired={calibrationRequired}
       cameraPreviewStream={gazeStream}
